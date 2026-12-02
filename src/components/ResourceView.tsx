@@ -10,7 +10,13 @@ import {
 import { useAuth } from "@/lib/auth";
 import { useLocale } from "@/lib/i18n";
 import { api, ApiError } from "@/lib/api/client";
-import type { ColumnCfg, EntityCfg, FieldCfg } from "@/lib/api/entities";
+import {
+  RELATIONS,
+  type ColumnCfg,
+  type EntityCfg,
+  type FieldCfg,
+  type FieldKey,
+} from "@/lib/api/entities";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -19,6 +25,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 
 type Row = Record<string, unknown>;
 type Values = Record<string, string | boolean>;
+type SelectOption = { value: string; label: string };
 
 export function ResourceView({ cfg }: { cfg: EntityCfg }) {
   const { session } = useAuth();
@@ -26,6 +33,7 @@ export function ResourceView({ cfg }: { cfg: EntityCfg }) {
   const token = session?.access_token ?? null;
 
   const [rows, setRows] = useState<Row[] | null>(null);
+  const [relationData, setRelationData] = useState<Record<string, Row[]>>({});
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -37,24 +45,63 @@ export function ResourceView({ cfg }: { cfg: EntityCfg }) {
   const entityLabel =
     t.entities[cfg.slug as keyof typeof t.entities] ?? cfg.slug;
 
+  const relatedEntities = useMemo(() => {
+    const slugs = new Set<string>();
+    for (const col of cfg.columns) {
+      if (col.kind === "relation") {
+        const rel = RELATIONS[col.key];
+        if (rel) slugs.add(rel.entity);
+      }
+    }
+    for (const field of cfg.createFields) {
+      if (field.type === "relation") {
+        const rel = RELATIONS[field.key];
+        if (rel) slugs.add(rel.entity);
+      }
+    }
+    return Array.from(slugs);
+  }, [cfg.columns, cfg.createFields]);
+
+  const fetchAll = useCallback(async () => {
+    const [data, relEntries] = await Promise.all([
+      api.list(cfg.slug, token),
+      Promise.all(
+        relatedEntities.map(async (slug) => {
+          try {
+            const list = await api.list(slug, token);
+            return [slug, list] as const;
+          } catch {
+            return [slug, [] as Row[]] as const;
+          }
+        })
+      ),
+    ]);
+    return {
+      data,
+      relations: Object.fromEntries(relEntries) as Record<string, Row[]>,
+    };
+  }, [cfg.slug, relatedEntities, token]);
+
   const load = useCallback(async () => {
     try {
-      const data = await api.list(cfg.slug, token);
+      const { data, relations } = await fetchAll();
       setRows(data);
+      setRelationData(relations);
       setError(null);
     } catch (e) {
       setRows([]);
       setError(e instanceof ApiError ? e.message : t.resource.loadError);
     }
-  }, [cfg.slug, token, t.resource.loadError]);
+  }, [fetchAll, t.resource.loadError]);
 
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
-        const data = await api.list(cfg.slug, token);
+        const { data, relations } = await fetchAll();
         if (!alive) return;
         setRows(data);
+        setRelationData(relations);
         setError(null);
       } catch (e) {
         if (!alive) return;
@@ -65,18 +112,100 @@ export function ResourceView({ cfg }: { cfg: EntityCfg }) {
     return () => {
       alive = false;
     };
-  }, [cfg.slug, token, t.resource.loadError]);
+  }, [fetchAll, t.resource.loadError]);
+
+  const relationLabels = useMemo(() => {
+    const maps: Partial<Record<FieldKey, Map<string, string>>> = {};
+    for (const key of Object.keys(RELATIONS) as FieldKey[]) {
+      const rel = RELATIONS[key];
+      if (!rel) continue;
+      const list = relationData[rel.entity];
+      if (!list) continue;
+      const map = new Map<string, string>();
+      for (const item of list) {
+        const id = item[rel.idKey];
+        if (id === undefined || id === null) continue;
+        const label = rel.format(item);
+        if (label) map.set(String(id), label);
+      }
+      maps[key] = map;
+    }
+    return maps;
+  }, [relationData]);
 
   const filtered = useMemo(() => {
     if (!rows) return [];
     const q = query.trim().toLowerCase();
     if (!q) return rows;
     return rows.filter((row) =>
-      Object.values(row).some((v) =>
-        String(v ?? "").toLowerCase().includes(q)
-      )
+      Object.entries(row).some(([key, v]) => {
+        if (String(v ?? "").toLowerCase().includes(q)) return true;
+        const label = relationLabels[key as FieldKey]?.get(String(v ?? ""));
+        return label ? label.toLowerCase().includes(q) : false;
+      })
     );
-  }, [rows, query]);
+  }, [rows, query, relationLabels]);
+
+  function getRelationOptions(fieldKey: FieldKey): SelectOption[] {
+    const rel = RELATIONS[fieldKey];
+    if (!rel) return [];
+    let list = relationData[rel.entity] ?? [];
+
+    if (fieldKey === "persona_id" && values.empresa_id) {
+      const empId = String(values.empresa_id);
+      list = list.filter((p) => String(p.empresa_id ?? "") === empId);
+    }
+    if (fieldKey === "unidad_id" && values.comunidad_id) {
+      const comId = String(values.comunidad_id);
+      list = list.filter((u) => String(u.comunidad_id ?? "") === comId);
+    }
+
+    return list
+      .filter((item) => item[rel.idKey] !== undefined && item[rel.idKey] !== null)
+      .map((item) => ({
+        value: String(item[rel.idKey]),
+        label: rel.format(item) || String(item[rel.idKey]),
+      }));
+  }
+
+  function handleFieldChange(fieldKey: FieldKey, v: string | boolean) {
+    setValues((prev) => {
+      const next: Values = { ...prev, [fieldKey]: v };
+      if (fieldKey === "empresa_id" && prev.persona_id) {
+        const persona = (relationData.personas ?? []).find(
+          (p) => String(p.persona_id) === String(prev.persona_id)
+        );
+        if (persona && String(persona.empresa_id ?? "") !== String(v)) {
+          next.persona_id = "";
+        }
+      }
+      if (fieldKey === "persona_id" && v && "empresa_id" in prev && !prev.empresa_id) {
+        const persona = (relationData.personas ?? []).find(
+          (p) => String(p.persona_id) === String(v)
+        );
+        if (persona?.empresa_id != null) {
+          next.empresa_id = String(persona.empresa_id);
+        }
+      }
+      if (fieldKey === "comunidad_id" && prev.unidad_id) {
+        const unidad = (relationData.unidades ?? []).find(
+          (u) => String(u.unidad_id) === String(prev.unidad_id)
+        );
+        if (unidad && String(unidad.comunidad_id ?? "") !== String(v)) {
+          next.unidad_id = "";
+        }
+      }
+      if (fieldKey === "unidad_id" && v && "comunidad_id" in prev && !prev.comunidad_id) {
+        const unidad = (relationData.unidades ?? []).find(
+          (u) => String(u.unidad_id) === String(v)
+        );
+        if (unidad?.comunidad_id != null) {
+          next.comunidad_id = String(unidad.comunidad_id);
+        }
+      }
+      return next;
+    });
+  }
 
   function openCreate() {
     const initial: Values = {};
@@ -102,7 +231,8 @@ export function ResourceView({ cfg }: { cfg: EntityCfg }) {
           continue;
         }
         if (v === "" || v === undefined) continue;
-        body[f.key] = f.type === "number" ? Number(v) : v;
+        body[f.key] =
+          f.type === "number" || f.type === "relation" ? Number(v) : v;
       }
       await api.create(cfg.slug, body, token);
       setNotice(t.resource.created);
@@ -153,6 +283,8 @@ export function ResourceView({ cfg }: { cfg: EntityCfg }) {
           minimumFractionDigits: 2,
           maximumFractionDigits: 2,
         });
+      case "relation":
+        return relationLabels[col.key]?.get(String(value)) ?? String(value);
       default:
         return String(value);
     }
@@ -312,9 +444,14 @@ export function ResourceView({ cfg }: { cfg: EntityCfg }) {
                   field={field}
                   label={t.fields[field.key]}
                   value={values[field.key]}
-                  onChange={(v) =>
-                    setValues((prev) => ({ ...prev, [field.key]: v }))
+                  relationOptions={
+                    field.type === "relation"
+                      ? getRelationOptions(field.key)
+                      : undefined
                   }
+                  selectPlaceholder={t.resource.selectOption}
+                  emptyRelationLabel={t.resource.noRelationOptions}
+                  onChange={(v) => handleFieldChange(field.key, v)}
                 />
               ))}
               <div className="col-span-full mt-2 flex justify-end gap-3">
@@ -342,11 +479,17 @@ function FieldInput({
   field,
   label,
   value,
+  relationOptions,
+  selectPlaceholder,
+  emptyRelationLabel,
   onChange,
 }: {
   field: FieldCfg;
   label: string;
   value: string | boolean | undefined;
+  relationOptions?: SelectOption[];
+  selectPlaceholder: string;
+  emptyRelationLabel: string;
   onChange: (value: string | boolean) => void;
 }) {
   if (field.type === "boolean") {
@@ -363,7 +506,13 @@ function FieldInput({
     );
   }
 
-  if (field.type === "select") {
+  if (field.type === "select" || field.type === "relation") {
+    const options: SelectOption[] =
+      field.type === "relation"
+        ? relationOptions ?? []
+        : (field.options ?? []).map((opt) => ({ value: opt, label: opt }));
+    const empty = field.type === "relation" && options.length === 0;
+
     return (
       <label className="flex flex-col gap-1.5 text-label">
         <span className="font-semibold text-brand-900">{label}</span>
@@ -374,11 +523,11 @@ function FieldInput({
           className="rounded-button border border-brand-200 bg-white px-3.5 py-2.5 text-body text-brand-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-200"
         >
           <option value="" disabled>
-            —
+            {empty ? emptyRelationLabel : selectPlaceholder}
           </option>
-          {field.options?.map((option) => (
-            <option key={option} value={option}>
-              {option}
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
             </option>
           ))}
         </select>
