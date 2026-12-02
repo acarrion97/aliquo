@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="ALIQUO">
+  <rect width="512" height="512" rx="112" fill="#053E34"/>
+  <path d="M256 96 64 248h64v40h256v-40h64L256 96z" fill="#39CE99"/>
+  <rect x="128" y="288" width="256" height="128" rx="16" fill="#A2ECD1"/>
+  <rect x="224" y="344" width="64" height="72" rx="8" fill="#053E34"/>
+  <rect x="160" y="320" width="40" height="40" rx="6" fill="#118C69"/>
+  <rect x="312" y="320" width="40" height="40" rx="6" fill="#118C69"/>
+</svg>
