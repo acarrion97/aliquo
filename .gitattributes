@@ -1,0 +1,15 @@
+# Normalizar los saltos de línea
+* text=auto eol=lf
+
+# Archivos específicos de Windows
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Archivos binarios
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.zip binary
