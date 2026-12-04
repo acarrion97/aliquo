@@ -131,7 +131,16 @@ export const MODULES: ModuleDef[] = [
     summary: "Planes, límites, organizaciones, garitas y facturación.",
     priority: "P1",
     audience: ["superadmin"],
-    screens: ["empresas"],
+    screens: [
+      "empresas",
+      "planes-suscripcion",
+      "caracteristicas",
+      "caracteristicas-planes",
+      "suscripciones",
+      "suscripciones-complementos",
+      "facturas-suscripcion",
+      "pagos-suscripcion",
+    ],
   },
   {
     id: "M11",

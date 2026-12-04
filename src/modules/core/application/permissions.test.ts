@@ -39,6 +39,9 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
       "empresas", "comunidades", "personas", "usuarios", "unidades",
       "roles", "permisos", "roles-permisos", "membresias",
       "relaciones-unidad", "importaciones", "errores-importacion",
+      "planes-suscripcion", "caracteristicas", "caracteristicas-planes",
+      "suscripciones", "suscripciones-complementos",
+      "facturas-suscripcion", "pagos-suscripcion",
     ];
     for (const slug of screens) {
       expect(canAccessEntity(slug, "guardia")).toBe(false);
@@ -55,13 +58,20 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
   it("el superadmin accede a todo lo de plataforma, incluida empresas (M10)", () => {
     expect(canAccessEntity("empresas", "superadmin")).toBe(true);
     expect(canAccessEntity("comunidades", "superadmin")).toBe(true);
-    expect(visibleSections("superadmin").length).toBe(4);
+    // Plataforma + Suscripciones SaaS + Estructura + Acceso + Operacion.
+    expect(visibleSections("superadmin").length).toBe(5);
+    expect(canAccessEntity("suscripciones", "superadmin")).toBe(true);
+    expect(canAccessEntity("planes-suscripcion", "superadmin")).toBe(true);
+    expect(canAccessEntity("facturas-suscripcion", "superadmin")).toBe(true);
   });
 
-  it("el administrador gestiona su comunidad pero NO empresas (es SaaS)", () => {
+  it("el administrador gestiona su comunidad pero NO el dominio SaaS (M10)", () => {
     expect(canAccessEntity("empresas", "administrador")).toBe(false);
     expect(canAccessEntity("comunidades", "administrador")).toBe(true);
     expect(canAccessEntity("membresias", "administrador")).toBe(true);
+    expect(canAccessEntity("suscripciones", "administrador")).toBe(false);
+    expect(canAccessEntity("planes-suscripcion", "administrador")).toBe(false);
+    expect(canAccessEntity("pagos-suscripcion", "administrador")).toBe(false);
   });
 
   it("un rol desconocido no ve nada", () => {

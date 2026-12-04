@@ -22,13 +22,35 @@ const ALL_SCREENS = [
   "relaciones-unidad",
   "importaciones",
   "errores-importacion",
+  // Suscripciones SaaS (M10, Documento Maestro v2.3 seccion 10.2).
+  "planes-suscripcion",
+  "caracteristicas",
+  "caracteristicas-planes",
+  "suscripciones",
+  "suscripciones-complementos",
+  "facturas-suscripcion",
+  "pagos-suscripcion",
+] as const;
+
+/** Pantallas del dominio SaaS (M10): solo superadmin (seccion 04/05). */
+const SAAS_SCREENS = [
+  "empresas",
+  "planes-suscripcion",
+  "caracteristicas",
+  "caracteristicas-planes",
+  "suscripciones",
+  "suscripciones-complementos",
+  "facturas-suscripcion",
+  "pagos-suscripcion",
 ] as const;
 
 const ENTITY_ACCESS: Record<RoleCode, readonly string[]> = {
   // Superadmin: gestion de clientes SaaS y salud de modulos (04).
   superadmin: ALL_SCREENS,
-  // Administrador: todo lo de su comunidad; NO gestiona empresas (es SaaS/M10).
-  administrador: ALL_SCREENS.filter((slug) => slug !== "empresas"),
+  // Administrador: todo lo de su comunidad; NO gestiona SaaS/M10.
+  administrador: ALL_SCREENS.filter(
+    (slug) => !SAAS_SCREENS.includes(slug as (typeof SAAS_SCREENS)[number])
+  ),
   // Tesoreria: cobros, conciliacion y cartera (04) -> pantallas M03-M05 pendientes.
   tesoreria: [],
   // Directiva: indicadores e informes; solo lectura (04) -> M05 pendiente.

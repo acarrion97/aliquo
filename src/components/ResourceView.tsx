@@ -190,6 +190,10 @@ export function ResourceView({ slug }: { slug: string }) {
   });
   const watchedPersona = useWatch({ control: form.control, name: "persona_id" });
   const watchedUnidad = useWatch({ control: form.control, name: "unidad_id" });
+  const watchedSuscripcion = useWatch({
+    control: form.control,
+    name: "suscripcion_id",
+  });
   const relations = dataQuery.data?.relations;
 
   /* Relaciones cruzadas: al cambiar el padre se limpia el hijo; al elegir el
@@ -230,6 +234,36 @@ export function ResourceView({ slug }: { slug: string }) {
     }
   }, [watchedUnidad, formOpen, relations, form]);
 
+  /* Suscripciones: si la comunidad elegida no pertenece a la empresa
+     seleccionada, se limpia (evita enviar un par empresa/comunidad incoherente). */
+  useEffect(() => {
+    if (!formOpen || !watchedEmpresa) return;
+    const comunidadId = form.getValues("comunidad_id");
+    if (!comunidadId) return;
+    const comunidad = (relations?.comunidades ?? []).find(
+      (c) => String(c.comunidad_id) === String(comunidadId)
+    );
+    if (
+      comunidad &&
+      comunidad.empresa_id != null &&
+      String(comunidad.empresa_id) !== String(watchedEmpresa)
+    ) {
+      form.setValue("comunidad_id", "");
+    }
+  }, [watchedEmpresa, formOpen, relations, form]);
+
+  /* Complementos: al elegir suscripcion se autocompleta su comunidad. */
+  useEffect(() => {
+    if (!formOpen || !watchedSuscripcion) return;
+    if (form.getValues("comunidad_id")) return;
+    const suscripcion = (relations?.suscripciones ?? []).find(
+      (s) => String(s.suscripcion_id) === String(watchedSuscripcion)
+    );
+    if (suscripcion?.comunidad_id != null) {
+      form.setValue("comunidad_id", String(suscripcion.comunidad_id));
+    }
+  }, [watchedSuscripcion, formOpen, relations, form]);
+
   function getRelationOptions(fieldKey: FieldKey): SelectOption[] {
     const rel = RELATIONS[fieldKey];
     if (!rel) return [];
@@ -243,6 +277,27 @@ export function ResourceView({ slug }: { slug: string }) {
     if (fieldKey === "unidad_id" && values.comunidad_id) {
       const comunidadId = String(values.comunidad_id);
       list = list.filter((u) => String(u.comunidad_id ?? "") === comunidadId);
+    }
+    // Suscripciones: comunidades de la empresa seleccionada.
+    if (fieldKey === "comunidad_id" && values.empresa_id) {
+      const empresaId = String(values.empresa_id);
+      list = list.filter((c) => String(c.empresa_id ?? "") === empresaId);
+    }
+    // Complementos: comunidades de la suscripcion seleccionada.
+    if (fieldKey === "comunidad_id" && values.suscripcion_id) {
+      const suscripcionId = String(values.suscripcion_id);
+      const suscripcion = (relations?.suscripciones ?? []).find(
+        (s) => String(s.suscripcion_id) === suscripcionId
+      );
+      if (suscripcion?.comunidad_id != null) {
+        const comunidadId = String(suscripcion.comunidad_id);
+        list = list.filter((c) => String(c.comunidad_id ?? "") === comunidadId);
+      }
+    }
+    // Complementos / facturas: suscripciones de la comunidad seleccionada.
+    if (fieldKey === "suscripcion_id" && values.comunidad_id) {
+      const comunidadId = String(values.comunidad_id);
+      list = list.filter((s) => String(s.comunidad_id ?? "") === comunidadId);
     }
 
     return list

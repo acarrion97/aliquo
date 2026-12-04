@@ -142,3 +142,94 @@ export interface ImportacionError {
   mensaje: string;
   fecha_creacion: string;
 }
+
+/* --- Suscripciones SaaS (Documento Maestro v2.3, seccion 10.2) --- */
+
+export interface PlanSuscripcion {
+  plan_suscripcion_id: number;
+  nombre: string;
+  precio: number;
+  periodo_pago: string;
+  limite_unidad: number;
+  limite_garitas: number;
+  limite_mensual_de_qr: number;
+  limite_notification: number;
+  estado: Estado;
+  fecha_creacion: string;
+  fecha_modificacion: string;
+  version: number;
+  codigo_plan: string;
+}
+
+export interface Caracteristica {
+  caracteristica_id: number;
+  codigo: string;
+  nombre: string;
+  unidad_medida: string | null;
+  estado: Estado;
+}
+
+export interface CaracteristicaPlan {
+  caracteristica_plan_id: number;
+  habilitado: boolean;
+  plan_suscripcion_id: number;
+  estado: Estado;
+  fecha_creacion: string;
+  fecha_modificacion: string;
+  caracteristica_id: number;
+}
+
+export interface Suscripcion {
+  suscripcion_id: number;
+  fecha_inicio: string;
+  fecha_fin: string | null;
+  empresa_id: number;
+  comunidad_id: number;
+  estado_de_facturacion: string;
+  estado: Estado;
+  plan_suscripcion_id: number;
+  fecha_creacion: string;
+  fecha_modificacion: string;
+  precio_contratado: number;
+}
+
+export interface SuscripcionComplemento {
+  suscripcion_complemento_id: number;
+  suscripcion_id: number;
+  comunidad_id: number;
+  codigo_modulo: string;
+  limite_garitas: number;
+  limite_qr_mensual: number | null;
+  precio_mensual: number | null;
+  fecha_inicio: string;
+  fecha_fin: string | null;
+  estado: Estado;
+  fecha_creacion: string;
+  fecha_modificacion: string;
+}
+
+export interface FacturaSuscripcion {
+  factura_suscripcion_id: number;
+  suscripcion_id: number;
+  periodo: string;
+  monto: number;
+  fecha_vencimiento: string;
+  estado: Estado;
+  clave_idempotencia: string;
+  fecha_creacion: string;
+  fecha_modificacion: string;
+}
+
+export interface PagoSuscripcion {
+  pago_suscripcion_id: number;
+  factura_suscripcion_id: number;
+  monto: number;
+  referencia: string | null;
+  estado: Estado;
+  clave_idempotencia: string;
+  fecha_creacion: string;
+  fecha_modificacion: string;
+  fecha_pago: string | null;
+  confirmado_por: number | null;
+  fecha_confirmacion: string | null;
+}
