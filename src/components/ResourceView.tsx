@@ -1,51 +1,101 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type FormEvent,
-} from "react";
-import { useAuth } from "@/lib/auth";
+import { useEffect, useMemo, useState } from "react";
+import { useForm, useWatch, type Resolver } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/modules/core/application/auth-context";
 import { useLocale } from "@/lib/i18n";
-import { api, ApiError } from "@/lib/api/client";
+import type { Dict } from "@/lib/i18n/dictionaries";
+import { api, ApiError } from "@/infrastructure/api/client";
 import {
+  ENTITIES,
   RELATIONS,
-  type ColumnCfg,
   type EntityCfg,
-  type FieldCfg,
   type FieldKey,
 } from "@/lib/api/entities";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { Spinner } from "@/components/ui/Spinner";
-import { EmptyState } from "@/components/ui/EmptyState";
+import { DataTable, type Column } from "@/shared/ui/DataTable";
+import { Dialog } from "@/shared/ui/Dialog";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { SearchInput } from "@/shared/ui/SearchInput";
+import { Button } from "@/shared/ui/Button";
+import { Input } from "@/shared/ui/Input";
+import { Select } from "@/shared/ui/Select";
+import { Checkbox } from "@/shared/ui/Checkbox";
+import { Alert } from "@/shared/ui/Alert";
+import { Badge } from "@/shared/ui/Badge";
+import { ScreenState } from "@/shared/ui/ScreenState";
+import { Pagination } from "@/shared/ui/Pagination";
+import { useToast } from "@/shared/ui/Toast";
+import { formatDate, formatMoney } from "@/shared/utils/format";
 
 type Row = Record<string, unknown>;
-type Values = Record<string, string | boolean>;
+type FormValues = Record<string, string | boolean>;
 type SelectOption = { value: string; label: string };
 
-export function ResourceView({ cfg }: { cfg: EntityCfg }) {
+const PAGE_SIZE = 25;
+
+function str(value: unknown): string {
+  return typeof value === "string"
+    ? value
+    : value == null
+      ? ""
+      : String(value);
+}
+
+/**
+ * Esquema Zod dinamico generado desde la allowlist de campos que acepta el
+ * API (handlers.go). No se envian campos fuera de esa lista.
+ */
+function buildSchema(cfg: EntityCfg, t: Dict): z.ZodObject<Record<string, z.ZodType>> {
+  const shape: Record<string, z.ZodType> = {};
+
+  for (const field of cfg.createFields) {
+    if (field.type === "boolean") {
+      shape[field.key] = z.boolean();
+      continue;
+    }
+
+    shape[field.key] = z.string().superRefine((value, ctx) => {
+      if (value === "" || value == null) {
+        if (field.required) {
+          ctx.addIssue({ code: "custom", message: t.validation.required });
+        }
+        return;
+      }
+      if (field.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
+        ctx.addIssue({ code: "custom", message: t.validation.email });
+        return;
+      }
+      if (field.type === "number" && !Number.isFinite(Number(value))) {
+        ctx.addIssue({ code: "custom", message: t.validation.number });
+      }
+    });
+  }
+
+  return z.object(shape);
+}
+
+export function ResourceView({ slug }: { slug: string }) {
+  const cfg = ENTITIES[slug];
   const { session } = useAuth();
   const { t, lang } = useLocale();
+  const { push } = useToast();
   const token = session?.access_token ?? null;
+  const queryClient = useQueryClient();
 
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [relationData, setRelationData] = useState<Record<string, Row[]>>({});
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
+  const [queryText, setQueryText] = useState("");
+  const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [deletingRow, setDeletingRow] = useState<Row | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [values, setValues] = useState<Values>({});
 
   const entityLabel =
     t.entities[cfg.slug as keyof typeof t.entities] ?? cfg.slug;
 
-  const relatedEntities = useMemo(() => {
+  /* ---------- datos: lista + relaciones en una query ---------- */
+  const relatedSlugs = useMemo(() => {
     const slugs = new Set<string>();
     for (const col of cfg.columns) {
       if (col.kind === "relation") {
@@ -60,66 +110,38 @@ export function ResourceView({ cfg }: { cfg: EntityCfg }) {
       }
     }
     return Array.from(slugs);
-  }, [cfg.columns, cfg.createFields]);
+  }, [cfg]);
 
-  const fetchAll = useCallback(async () => {
-    const [data, relEntries] = await Promise.all([
-      api.list(cfg.slug, token),
-      Promise.all(
-        relatedEntities.map(async (slug) => {
-          try {
-            const list = await api.list(slug, token);
-            return [slug, list] as const;
-          } catch {
-            return [slug, [] as Row[]] as const;
-          }
-        })
-      ),
-    ]);
-    return {
-      data,
-      relations: Object.fromEntries(relEntries) as Record<string, Row[]>,
-    };
-  }, [cfg.slug, relatedEntities, token]);
-
-  const load = useCallback(async () => {
-    try {
-      const { data, relations } = await fetchAll();
-      setRows(data);
-      setRelationData(relations);
-      setError(null);
-    } catch (e) {
-      setRows([]);
-      setError(e instanceof ApiError ? e.message : t.resource.loadError);
-    }
-  }, [fetchAll, t.resource.loadError]);
-
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const { data, relations } = await fetchAll();
-        if (!alive) return;
-        setRows(data);
-        setRelationData(relations);
-        setError(null);
-      } catch (e) {
-        if (!alive) return;
-        setRows([]);
-        setError(e instanceof ApiError ? e.message : t.resource.loadError);
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [fetchAll, t.resource.loadError]);
+  const dataQuery = useQuery({
+    queryKey: ["entity", slug],
+    queryFn: async () => {
+      const [rows, relEntries] = await Promise.all([
+        api.list<Row>(slug, token),
+        Promise.all(
+          relatedSlugs.map(async (relSlug) => {
+            try {
+              const list = await api.list<Row>(relSlug, token);
+              return [relSlug, list] as const;
+            } catch {
+              return [relSlug, [] as Row[]] as const;
+            }
+          })
+        ),
+      ]);
+      return {
+        rows,
+        relations: Object.fromEntries(relEntries) as Record<string, Row[]>,
+      };
+    },
+  });
 
   const relationLabels = useMemo(() => {
     const maps: Partial<Record<FieldKey, Map<string, string>>> = {};
+    const relations = dataQuery.data?.relations ?? {};
     for (const key of Object.keys(RELATIONS) as FieldKey[]) {
       const rel = RELATIONS[key];
       if (!rel) continue;
-      const list = relationData[rel.entity];
+      const list = relations[rel.entity];
       if (!list) continue;
       const map = new Map<string, string>();
       for (const item of list) {
@@ -131,158 +153,176 @@ export function ResourceView({ cfg }: { cfg: EntityCfg }) {
       maps[key] = map;
     }
     return maps;
-  }, [relationData]);
+  }, [dataQuery.data]);
 
+  /* ---------- busqueda y paginacion (cliente; el API no pagina aun) ---------- */
   const filtered = useMemo(() => {
-    if (!rows) return [];
-    const q = query.trim().toLowerCase();
+    const rows = dataQuery.data?.rows ?? [];
+    const q = queryText.trim().toLowerCase();
     if (!q) return rows;
     return rows.filter((row) =>
-      Object.entries(row).some(([key, v]) => {
-        if (String(v ?? "").toLowerCase().includes(q)) return true;
-        const label = relationLabels[key as FieldKey]?.get(String(v ?? ""));
+      Object.entries(row).some(([key, value]) => {
+        if (str(value).toLowerCase().includes(q)) return true;
+        const label = relationLabels[key as FieldKey]?.get(String(value ?? ""));
         return label ? label.toLowerCase().includes(q) : false;
       })
     );
-  }, [rows, query, relationLabels]);
+  }, [dataQuery.data, queryText, relationLabels]);
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageRows = filtered.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE
+  );
+
+  /* ---------- formulario de alta (RHF + Zod) ---------- */
+  const schema = useMemo(() => buildSchema(cfg, t), [cfg, t]);
+  const form = useForm<FormValues>({
+    resolver: zodResolver(schema) as unknown as Resolver<FormValues>,
+    defaultValues: {},
+  });
+
+  const watchedEmpresa = useWatch({ control: form.control, name: "empresa_id" });
+  const watchedComunidad = useWatch({
+    control: form.control,
+    name: "comunidad_id",
+  });
+  const watchedPersona = useWatch({ control: form.control, name: "persona_id" });
+  const watchedUnidad = useWatch({ control: form.control, name: "unidad_id" });
+  const relations = dataQuery.data?.relations;
+
+  /* Relaciones cruzadas: al cambiar el padre se limpia el hijo; al elegir el
+     hijo se autocompleta el padre (misma UX que la version anterior). */
+  useEffect(() => {
+    if (!formOpen) return;
+    if (form.getValues("empresa_id") !== watchedEmpresa) {
+      form.setValue("persona_id", "");
+    }
+  }, [watchedEmpresa, formOpen, form]);
+
+  useEffect(() => {
+    if (!formOpen) return;
+    if (form.getValues("comunidad_id") !== watchedComunidad) {
+      form.setValue("unidad_id", "");
+    }
+  }, [watchedComunidad, formOpen, form]);
+
+  useEffect(() => {
+    if (!formOpen || !watchedPersona) return;
+    if (form.getValues("empresa_id")) return;
+    const persona = (relations?.personas ?? []).find(
+      (p) => String(p.persona_id) === String(watchedPersona)
+    );
+    if (persona?.empresa_id != null) {
+      form.setValue("empresa_id", String(persona.empresa_id));
+    }
+  }, [watchedPersona, formOpen, relations, form]);
+
+  useEffect(() => {
+    if (!formOpen || !watchedUnidad) return;
+    if (form.getValues("comunidad_id")) return;
+    const unidad = (relations?.unidades ?? []).find(
+      (u) => String(u.unidad_id) === String(watchedUnidad)
+    );
+    if (unidad?.comunidad_id != null) {
+      form.setValue("comunidad_id", String(unidad.comunidad_id));
+    }
+  }, [watchedUnidad, formOpen, relations, form]);
 
   function getRelationOptions(fieldKey: FieldKey): SelectOption[] {
     const rel = RELATIONS[fieldKey];
     if (!rel) return [];
-    let list = relationData[rel.entity] ?? [];
+    let list = relations?.[rel.entity] ?? [];
+    const values = form.getValues();
 
     if (fieldKey === "persona_id" && values.empresa_id) {
-      const empId = String(values.empresa_id);
-      list = list.filter((p) => String(p.empresa_id ?? "") === empId);
+      const empresaId = String(values.empresa_id);
+      list = list.filter((p) => String(p.empresa_id ?? "") === empresaId);
     }
     if (fieldKey === "unidad_id" && values.comunidad_id) {
-      const comId = String(values.comunidad_id);
-      list = list.filter((u) => String(u.comunidad_id ?? "") === comId);
+      const comunidadId = String(values.comunidad_id);
+      list = list.filter((u) => String(u.comunidad_id ?? "") === comunidadId);
     }
 
     return list
-      .filter((item) => item[rel.idKey] !== undefined && item[rel.idKey] !== null)
+      .filter((item) => item[rel.idKey] != null)
       .map((item) => ({
         value: String(item[rel.idKey]),
         label: rel.format(item) || String(item[rel.idKey]),
       }));
   }
 
-  function handleFieldChange(fieldKey: FieldKey, v: string | boolean) {
-    setValues((prev) => {
-      const next: Values = { ...prev, [fieldKey]: v };
-      if (fieldKey === "empresa_id" && prev.persona_id) {
-        const persona = (relationData.personas ?? []).find(
-          (p) => String(p.persona_id) === String(prev.persona_id)
-        );
-        if (persona && String(persona.empresa_id ?? "") !== String(v)) {
-          next.persona_id = "";
-        }
-      }
-      if (fieldKey === "persona_id" && v && "empresa_id" in prev && !prev.empresa_id) {
-        const persona = (relationData.personas ?? []).find(
-          (p) => String(p.persona_id) === String(v)
-        );
-        if (persona?.empresa_id != null) {
-          next.empresa_id = String(persona.empresa_id);
-        }
-      }
-      if (fieldKey === "comunidad_id" && prev.unidad_id) {
-        const unidad = (relationData.unidades ?? []).find(
-          (u) => String(u.unidad_id) === String(prev.unidad_id)
-        );
-        if (unidad && String(unidad.comunidad_id ?? "") !== String(v)) {
-          next.unidad_id = "";
-        }
-      }
-      if (fieldKey === "unidad_id" && v && "comunidad_id" in prev && !prev.comunidad_id) {
-        const unidad = (relationData.unidades ?? []).find(
-          (u) => String(u.unidad_id) === String(v)
-        );
-        if (unidad?.comunidad_id != null) {
-          next.comunidad_id = String(unidad.comunidad_id);
-        }
-      }
-      return next;
-    });
-  }
+  const createMutation = useMutation({
+    mutationFn: (body: Row) => api.create(slug, body, token),
+    onSuccess: () => {
+      push("success", t.resource.created);
+      setFormOpen(false);
+      setFormError(null);
+      form.reset();
+      void queryClient.invalidateQueries({ queryKey: ["entity", slug] });
+    },
+    onError: (error) => {
+      setFormError(
+        error instanceof ApiError ? error.message : t.common.error
+      );
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: number) => api.remove(slug, id, token),
+    onSuccess: () => {
+      push("success", t.resource.deleted);
+      setDeletingRow(null);
+      void queryClient.invalidateQueries({ queryKey: ["entity", slug] });
+    },
+    onError: (error) => {
+      push("error", error instanceof ApiError ? error.message : t.common.error);
+      setDeletingRow(null);
+    },
+  });
 
   function openCreate() {
-    const initial: Values = {};
-    for (const f of cfg.createFields) {
-      initial[f.key] = f.type === "boolean" ? false : "";
+    const initial: FormValues = {};
+    for (const field of cfg.createFields) {
+      initial[field.key] = field.type === "boolean" ? false : "";
     }
-    setValues(initial);
+    form.reset(initial);
     setFormError(null);
-    setNotice(null);
     setFormOpen(true);
   }
 
-  async function onSubmit(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setFormError(null);
-    try {
-      const body: Row = {};
-      for (const f of cfg.createFields) {
-        const v = values[f.key];
-        if (f.type === "boolean") {
-          body[f.key] = Boolean(v);
-          continue;
-        }
-        if (v === "" || v === undefined) continue;
-        body[f.key] =
-          f.type === "number" || f.type === "relation" ? Number(v) : v;
+  function onSubmit(values: FormValues) {
+    const body: Row = {};
+    for (const field of cfg.createFields) {
+      const value = values[field.key];
+      if (field.type === "boolean") {
+        body[field.key] = Boolean(value);
+        continue;
       }
-      await api.create(cfg.slug, body, token);
-      setNotice(t.resource.created);
-      setFormOpen(false);
-      await load();
-    } catch (e) {
-      setFormError(e instanceof ApiError ? e.message : t.common.error);
-    } finally {
-      setBusy(false);
+      if (value === "" || value === undefined || value === null) continue;
+      body[field.key] =
+        field.type === "number" || field.type === "relation"
+          ? Number(value)
+          : value;
     }
+    createMutation.mutate(body);
   }
 
-  async function onDelete(row: Row) {
-    const id = row[cfg.idKey];
-    if (id === undefined || id === null) return;
-    if (!window.confirm(t.resource.confirmDelete)) return;
-    try {
-      await api.remove(cfg.slug, id as number, token);
-      setNotice(t.resource.deleted);
-      await load();
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : t.common.error);
-    }
-  }
-
-  function formatCell(row: Row, col: ColumnCfg) {
+  /* ---------- celdas ---------- */
+  function formatCell(row: Row, col: (typeof cfg.columns)[number]) {
     const value = row[col.key];
-    if (value === null || value === undefined || value === "") {
-      return "—";
-    }
+    if (value === null || value === undefined || value === "") return "—";
     switch (col.kind) {
       case "badge":
         return <Badge value={String(value)} />;
       case "boolean":
         return <Badge value={value ? t.common.yes : t.common.no} />;
       case "date":
-      case "datetime": {
-        const date = new Date(String(value));
-        if (Number.isNaN(date.getTime())) return String(value);
-        return date.toLocaleDateString(lang === "en" ? "en-US" : "es-PE", {
-          year: "numeric",
-          month: "short",
-          day: "numeric",
-        });
-      }
+      case "datetime":
+        return formatDate(str(value), lang);
       case "money":
-        return Number(value).toLocaleString(lang === "en" ? "en-US" : "es-PE", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        });
+        return formatMoney(Number(value), lang);
       case "relation":
         return relationLabels[col.key]?.get(String(value)) ?? String(value);
       default:
@@ -290,7 +330,14 @@ export function ResourceView({ cfg }: { cfg: EntityCfg }) {
     }
   }
 
-  const colSpan = cfg.columns.length + 1;
+  const columns: Column<Row>[] = cfg.columns.map((col) => ({
+    key: col.key,
+    header: t.fields[col.key],
+    render: (row) => formatCell(row, col),
+  }));
+
+  const queryError = dataQuery.error;
+  const offline = queryError instanceof ApiError && queryError.isNetwork;
 
   return (
     <div className="flex flex-col gap-6">
@@ -300,257 +347,182 @@ export function ResourceView({ cfg }: { cfg: EntityCfg }) {
             {entityLabel}
           </h1>
           <p className="mt-1 text-label text-slate-brand">
-            {(rows?.length ?? 0) + " " + t.dashboard.records}
+            {(filtered.length ?? 0) + " " + t.dashboard.records}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t.resource.searchPlaceholder}
-            aria-label={t.resource.searchPlaceholder}
-            className="rounded-button border border-brand-200 bg-white px-4 py-2.5 text-label text-brand-900 outline-none transition placeholder:text-slate-brand/60 focus:border-brand-500 focus:ring-2 focus:ring-brand-200"
-          />
+          <div className="w-64 max-w-full">
+            <SearchInput
+              label={t.resource.searchPlaceholder}
+              placeholder={t.resource.searchPlaceholder}
+              value={queryText}
+              onChange={(event) => {
+                setQueryText(event.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
           <Button onClick={openCreate}>+ {t.resource.newRecord}</Button>
         </div>
       </header>
 
-      {notice && (
-        <div
-          role="status"
-          className="rounded-button border border-brand-200 bg-brand-200/40 px-4 py-3 text-label text-brand-900"
-        >
-          {notice}
-        </div>
-      )}
-      {error && (
-        <div
-          role="alert"
-          className="rounded-button border border-red-200 bg-red-50 px-4 py-3 text-label text-red-700"
-        >
-          {error}
-        </div>
-      )}
-
-      <div className="overflow-x-auto rounded-card border border-brand-200 bg-white">
-        <table className="w-full min-w-[640px] text-label">
-          <thead>
-            <tr className="border-b border-brand-200 bg-surface">
-              {cfg.columns.map((col) => (
-                <th
-                  key={col.key}
-                  scope="col"
-                  className="px-4 py-3 text-left font-bold text-brand-900"
-                >
-                  {t.fields[col.key]}
-                </th>
-              ))}
-              <th
-                scope="col"
-                className="px-4 py-3 text-right font-bold text-brand-900"
-              >
-                {t.resource.actions}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows === null && (
-              <tr>
-                <td colSpan={colSpan} className="px-4 py-16 text-center">
-                  <Spinner className="mx-auto" />
-                </td>
-              </tr>
-            )}
-            {rows !== null && filtered.length === 0 && (
-              <tr>
-                <td colSpan={colSpan}>
-                  <EmptyState message={t.common.empty} />
-                </td>
-              </tr>
-            )}
-            {filtered.map((row, index) => (
-              <tr
-                key={String(row[cfg.idKey] ?? index)}
-                className="border-b border-brand-200/60 transition last:border-0 hover:bg-surface/70"
-              >
-                {cfg.columns.map((col) => (
-                  <td key={col.key} className="px-4 py-3 text-brand-900">
-                    {formatCell(row, col)}
-                  </td>
-                ))}
-                <td className="px-4 py-3 text-right">
-                  <button
-                    type="button"
-                    onClick={() => onDelete(row)}
-                    className="rounded-button px-3 py-1.5 text-caption font-semibold text-red-600 transition hover:bg-red-50"
-                  >
-                    {t.common.delete}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {formOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-brand-900/40"
-            onClick={() => {
-              if (!busy) setFormOpen(false);
-            }}
-            aria-hidden="true"
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={t.resource.createTitle}
-            className="relative max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-card border border-brand-200 bg-white p-6 shadow-xl"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <h2 className="text-title font-bold text-brand-900">
-                {t.resource.createTitle}
-                <span className="ml-2 text-label font-medium text-slate-brand">
-                  {entityLabel}
-                </span>
-              </h2>
+      {dataQuery.isError ? (
+        <ScreenState
+          variant={offline ? "offline" : "error"}
+          title={offline ? t.states.offline : t.states.error}
+          message={
+            queryError instanceof Error ? queryError.message : t.resource.loadError
+          }
+          action={
+            <Button onClick={() => void dataQuery.refetch()}>
+              {t.common.retry}
+            </Button>
+          }
+        />
+      ) : (
+        <>
+          <DataTable
+            columns={columns}
+            rows={pageRows}
+            rowKey={(row, index) => String(row[cfg.idKey] ?? index)}
+            loading={dataQuery.isPending}
+            emptyMessage={t.common.empty}
+            caption={entityLabel}
+            actionsLabel={t.resource.actions}
+            actions={(row) => (
               <button
                 type="button"
-                onClick={() => {
-                  if (!busy) setFormOpen(false);
-                }}
-                aria-label={t.common.close}
-                className="rounded-button p-2 text-slate-brand hover:bg-surface"
+                onClick={() => setDeletingRow(row)}
+                className="rounded-button px-3 py-1.5 text-caption font-semibold text-red-600 transition hover:bg-red-50"
               >
-                ✕
+                {t.common.delete}
               </button>
-            </div>
-
-            {formError && (
-              <div
-                role="alert"
-                className="mt-4 rounded-button border border-red-200 bg-red-50 px-4 py-3 text-label text-red-700"
-              >
-                {formError}
-              </div>
             )}
-
-            <form onSubmit={onSubmit} className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {cfg.createFields.map((field) => (
-                <FieldInput
-                  key={field.key}
-                  field={field}
-                  label={t.fields[field.key]}
-                  value={values[field.key]}
-                  relationOptions={
-                    field.type === "relation"
-                      ? getRelationOptions(field.key)
-                      : undefined
-                  }
-                  selectPlaceholder={t.resource.selectOption}
-                  emptyRelationLabel={t.resource.noRelationOptions}
-                  onChange={(v) => handleFieldChange(field.key, v)}
-                />
-              ))}
-              <div className="col-span-full mt-2 flex justify-end gap-3">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => setFormOpen(false)}
-                >
-                  {t.common.cancel}
-                </Button>
-                <Button type="submit" loading={busy}>
-                  {busy ? t.common.saving : t.common.create}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
+          />
+          <Pagination
+            page={currentPage}
+            pageCount={pageCount}
+            onPageChange={setPage}
+            total={filtered.length}
+            pageSize={PAGE_SIZE}
+          />
+        </>
       )}
-    </div>
-  );
-}
 
-function FieldInput({
-  field,
-  label,
-  value,
-  relationOptions,
-  selectPlaceholder,
-  emptyRelationLabel,
-  onChange,
-}: {
-  field: FieldCfg;
-  label: string;
-  value: string | boolean | undefined;
-  relationOptions?: SelectOption[];
-  selectPlaceholder: string;
-  emptyRelationLabel: string;
-  onChange: (value: string | boolean) => void;
-}) {
-  if (field.type === "boolean") {
-    return (
-      <label className="flex cursor-pointer items-center gap-3 rounded-button border border-brand-200 bg-surface px-4 py-3 text-label font-semibold text-brand-900">
-        <input
-          type="checkbox"
-          checked={Boolean(value)}
-          onChange={(e) => onChange(e.target.checked)}
-          className="h-4 w-4 accent-[#118C69]"
-        />
-        {label}
-      </label>
-    );
-  }
-
-  if (field.type === "select" || field.type === "relation") {
-    const options: SelectOption[] =
-      field.type === "relation"
-        ? relationOptions ?? []
-        : (field.options ?? []).map((opt) => ({ value: opt, label: opt }));
-    const empty = field.type === "relation" && options.length === 0;
-
-    return (
-      <label className="flex flex-col gap-1.5 text-label">
-        <span className="font-semibold text-brand-900">{label}</span>
-        <select
-          value={String(value ?? "")}
-          onChange={(e) => onChange(e.target.value)}
-          required={field.required}
-          className="rounded-button border border-brand-200 bg-white px-3.5 py-2.5 text-body text-brand-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-200"
+      {/* Alta de registro */}
+      <Dialog
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        title={t.resource.createTitle + " · " + entityLabel}
+        dismissible={!createMutation.isPending}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => setFormOpen(false)}
+              disabled={createMutation.isPending}
+            >
+              {t.common.cancel}
+            </Button>
+            <Button
+              type="submit"
+              form="entity-create-form"
+              loading={createMutation.isPending}
+            >
+              {t.common.create}
+            </Button>
+          </>
+        }
+      >
+        {formError && (
+          <Alert tone="danger" className="mb-4">
+            {formError}
+          </Alert>
+        )}
+        <form
+          id="entity-create-form"
+          onSubmit={form.handleSubmit(onSubmit)}
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+          noValidate
         >
-          <option value="" disabled>
-            {empty ? emptyRelationLabel : selectPlaceholder}
-          </option>
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
-    );
-  }
+          {cfg.createFields.map((field) => {
+            const error = form.formState.errors[field.key]?.message as
+              | string
+              | undefined;
+            const label = t.fields[field.key];
 
-  const inputType =
-    field.type === "number"
-      ? "number"
-      : field.type === "email"
-        ? "email"
-        : field.type === "date"
-          ? "date"
-          : "text";
+            if (field.type === "boolean") {
+              return (
+                <div key={field.key} className="sm:col-span-2">
+                  <Checkbox
+                    label={label}
+                    error={error}
+                    {...form.register(field.key)}
+                  />
+                </div>
+              );
+            }
 
-  return (
-    <Input
-      label={label}
-      type={inputType}
-      required={field.required}
-      value={String(value ?? "")}
-      onChange={(e) => onChange(e.target.value)}
-    />
+            if (field.type === "select" || field.type === "relation") {
+              const options: SelectOption[] =
+                field.type === "relation"
+                  ? getRelationOptions(field.key)
+                  : (field.options ?? []).map((option) => ({
+                      value: option,
+                      label: option,
+                    }));
+              return (
+                <Select
+                  key={field.key}
+                  label={label}
+                  options={options}
+                  placeholder={
+                    options.length === 0 && field.type === "relation"
+                      ? t.resource.noRelationOptions
+                      : t.resource.selectOption
+                  }
+                  error={error}
+                  {...form.register(field.key)}
+                />
+              );
+            }
+
+            const inputType =
+              field.type === "number"
+                ? "number"
+                : field.type === "email"
+                  ? "email"
+                  : field.type === "date"
+                    ? "date"
+                    : "text";
+
+            return (
+              <Input
+                key={field.key}
+                label={label}
+                type={inputType}
+                error={error}
+                {...form.register(field.key)}
+              />
+            );
+          })}
+        </form>
+      </Dialog>
+
+      {/* Confirmacion de borrado */}
+      <ConfirmDialog
+        open={deletingRow !== null}
+        onClose={() => setDeletingRow(null)}
+        onConfirm={() => {
+          const id = deletingRow?.[cfg.idKey];
+          if (id != null) deleteMutation.mutate(Number(id));
+        }}
+        title={t.common.delete + " · " + entityLabel}
+        message={t.resource.confirmDelete}
+        confirmLabel={t.common.delete}
+        danger
+        loading={deleteMutation.isPending}
+      />
+    </div>
   );
 }

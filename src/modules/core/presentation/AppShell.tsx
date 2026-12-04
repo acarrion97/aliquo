@@ -1,22 +1,34 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useAuth } from "@/lib/auth";
+import { ChevronDown, LogOut, Menu } from "lucide-react";
+import { useAuth } from "@/modules/core/application/auth-context";
 import { useLocale, type Lang } from "@/lib/i18n";
-import { NAV_SECTIONS } from "@/lib/api/entities";
+import { visibleSections } from "@/modules/core/application/permissions";
+import { Drawer } from "@/shared/ui/Drawer";
+import { Dropdown, DropdownItem } from "@/shared/ui/Dropdown";
+import { Avatar } from "@/shared/ui/Avatar";
+import { CommunitySelector } from "@/modules/core/presentation/CommunitySelector";
 
+/**
+ * Shell de la aplicacion: sidebar con menu DINAMICO por rol/permisos,
+ * selector de comunidad activa y menu de usuario. El contenido de cada
+ * seccion se filtra con la matriz de acceso (seccion 04 del documento).
+ */
 export function AppShell({ children }: { children: ReactNode }) {
   const { t, lang, setLang } = useLocale();
-  const { session, signOut } = useAuth();
+  const { session, signOut, role, roleLabel } = useAuth();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
 
   const email = session?.user?.email ?? "";
+  const sections = visibleSections(role);
 
   const nav = (
-    <nav className="flex flex-col gap-5 p-4">
+    <nav className="flex flex-col gap-5 p-4" aria-label={t.nav.menu}>
       <Link
         href="/dashboard"
         onClick={() => setOpen(false)}
@@ -30,7 +42,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {t.nav.dashboard}
       </Link>
 
-      {NAV_SECTIONS.map((section) => (
+      {sections.map((section) => (
         <div key={section.labelKey}>
           <div className="px-3 pt-1 pb-1 text-caption font-bold tracking-wider text-slate-brand uppercase">
             {t.nav[section.labelKey]}
@@ -58,6 +70,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       ))}
+
+      {sections.length === 0 && (
+        <p className="rounded-button bg-surface p-3 text-caption leading-relaxed text-slate-brand">
+          {t.nav.pendingModules}
+        </p>
+      )}
     </nav>
   );
 
@@ -65,41 +83,34 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-dvh">
       {/* Sidebar escritorio */}
       <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-brand-200 bg-white lg:flex">
-        <div className="px-6 py-5 text-title font-extrabold text-brand-900">
-          ALIQUO
-        </div>
+        <Link
+          href="/dashboard"
+          className="flex items-center gap-2.5 px-6 py-5"
+        >
+          <Image src="/icon.svg" alt="" width={28} height={28} priority />
+          <span className="font-display text-title font-extrabold text-brand-900">
+            ALIQUO
+          </span>
+        </Link>
         <div className="flex-1 overflow-y-auto">{nav}</div>
-        <div className="truncate border-t border-brand-200 px-4 py-3 text-caption text-slate-brand">
-          {email}
+        <div className="border-t border-brand-200 px-4 py-3">
+          <p className="truncate text-caption font-semibold text-brand-900">
+            {email}
+          </p>
+          <p className="truncate text-caption text-slate-brand">{roleLabel}</p>
         </div>
       </aside>
 
       {/* Drawer movil */}
-      {open && (
-        <div className="fixed inset-0 z-40 lg:hidden">
-          <div
-            className="absolute inset-0 bg-brand-900/40"
-            onClick={() => setOpen(false)}
-            aria-hidden="true"
-          />
-          <div className="absolute top-0 left-0 h-dvh w-64 bg-white shadow-xl">
-            <div className="flex items-center justify-between px-6 py-5">
-              <span className="text-title font-extrabold text-brand-900">
-                ALIQUO
-              </span>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label={t.common.close}
-                className="rounded-button p-2 text-slate-brand hover:bg-surface"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="overflow-y-auto">{nav}</div>
-          </div>
-        </div>
-      )}
+      <Drawer
+        open={open}
+        onClose={() => setOpen(false)}
+        title="ALIQUO"
+        side="left"
+        className="lg:hidden"
+      >
+        {nav}
+      </Drawer>
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-brand-200 bg-white/90 px-4 py-3 backdrop-blur sm:px-6">
@@ -110,11 +121,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               aria-label={t.nav.menu}
               className="rounded-button p-2 text-brand-900 hover:bg-surface lg:hidden"
             >
-              ☰
+              <Menu size={20} aria-hidden="true" />
             </button>
             <span className="text-label font-bold text-brand-900 lg:hidden">
               ALIQUO
             </span>
+            <div className="hidden sm:block">
+              <CommunitySelector />
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
@@ -140,13 +154,38 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              onClick={() => signOut()}
-              className="rounded-button border border-brand-200 bg-white px-3 py-2 text-label font-semibold text-brand-900 transition hover:border-brand-500"
+
+            <Dropdown
+              label={email}
+              trigger={(props) => (
+                <button
+                  {...props}
+                  type="button"
+                  className="flex items-center gap-2 rounded-button border border-brand-200 bg-white px-2 py-1.5 transition hover:border-brand-500"
+                >
+                  <Avatar name={email} size="sm" />
+                  <span className="hidden max-w-40 truncate text-label font-semibold text-brand-900 sm:block">
+                    {email}
+                  </span>
+                  <ChevronDown
+                    size={14}
+                    aria-hidden="true"
+                    className="text-slate-brand"
+                  />
+                </button>
+              )}
             >
-              {t.auth.signOut}
-            </button>
+              <div className="border-b border-brand-200 px-3 py-2">
+                <p className="truncate text-label font-semibold text-brand-900">
+                  {email}
+                </p>
+                <p className="text-caption text-slate-brand">{roleLabel}</p>
+              </div>
+              <DropdownItem onClick={() => void signOut()}>
+                <LogOut size={15} aria-hidden="true" />
+                {t.auth.signOut}
+              </DropdownItem>
+            </Dropdown>
           </div>
         </header>
 

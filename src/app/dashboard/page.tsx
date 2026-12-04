@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useAuth } from "@/lib/auth";
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/modules/core/application/auth-context";
 import { useLocale } from "@/lib/i18n";
-import { api, ApiError } from "@/lib/api/client";
-import { NAV_SECTIONS } from "@/lib/api/entities";
-import { Spinner } from "@/components/ui/Spinner";
+import { api } from "@/infrastructure/api/client";
+import { visibleSections } from "@/modules/core/application/permissions";
+import { ScreenState } from "@/shared/ui/ScreenState";
+import { Alert } from "@/shared/ui/Alert";
+import { Skeleton } from "@/shared/ui/Skeleton";
 
 const COUNTED = [
   "empresas",
@@ -18,47 +20,36 @@ const COUNTED = [
 ] as const;
 
 export default function DashboardPage() {
-  const { session } = useAuth();
+  const { session, role, roleLabel, activeCommunity, communities, can } =
+    useAuth();
   const { t } = useLocale();
-  const [counts, setCounts] = useState<Record<string, number | null> | null>(
-    null
-  );
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const token = session?.access_token ?? null;
-    let alive = true;
+  const visibleCounted = COUNTED.filter((slug) => can(slug));
+  const sections = visibleSections(role);
+  const noMembership =
+    communities.length === 0 && role === "desconocido";
 
-    (async () => {
-      try {
-        const entries = await Promise.all(
-          COUNTED.map(async (slug) => {
-            try {
-              const rows = await api.list(slug, token);
-              return [slug, rows.length] as const;
-            } catch {
-              return [slug, null] as const;
-            }
-          })
-        );
-        if (!alive) return;
-        const map = Object.fromEntries(entries);
-        setCounts(map);
-        if (Object.values(map).every((v) => v === null)) {
-          setError(t.dashboard.connectionError);
-        }
-      } catch (e) {
-        if (!alive) return;
-        setError(
-          e instanceof ApiError ? e.message : t.dashboard.connectionError
-        );
-      }
-    })();
+  const counts = useQuery({
+    queryKey: ["dashboard-counts", role],
+    enabled: !!session && visibleCounted.length > 0,
+    queryFn: async () => {
+      const entries = await Promise.all(
+        visibleCounted.map(async (slug) => {
+          try {
+            const rows = await api.list(slug, session?.access_token ?? null);
+            return [slug, rows.length] as const;
+          } catch {
+            return [slug, null] as const;
+          }
+        })
+      );
+      return Object.fromEntries(entries) as Record<string, number | null>;
+    },
+  });
 
-    return () => {
-      alive = false;
-    };
-  }, [session, t]);
+  const allFailed =
+    counts.data !== undefined &&
+    Object.values(counts.data).every((value) => value === null);
 
   return (
     <>
@@ -100,54 +91,82 @@ export default function DashboardPage() {
             <div>
               <span className="inline-flex items-center gap-2 rounded-full border border-brand-500/40 bg-brand-900/60 px-3.5 py-1 text-caption font-semibold text-brand-200 backdrop-blur-sm">
                 <span className="h-2 w-2 rounded-full bg-brand-500" />
-                {t.landing.tagline}
+                {activeCommunity
+                  ? activeCommunity.nombre
+                  : t.nav.noCommunity}
               </span>
               <h1 className="mt-3 text-display font-extrabold text-white drop-shadow-sm">
                 {t.dashboard.title}
               </h1>
               <p className="mt-1.5 text-body text-brand-200/95">
-                {t.dashboard.subtitle}
+                {roleLabel}
                 {session?.user?.email ? " · " + session.user.email : ""}
               </p>
             </div>
 
-            <Link
-              href="/dashboard/comunidades"
-              className="inline-flex w-fit items-center gap-2 rounded-button bg-brand-500 px-5 py-2.5 text-label font-bold text-brand-900 shadow-md transition hover:bg-brand-200"
-            >
-              {t.entities.comunidades} →
-            </Link>
+            {sections.length > 0 && sections[0].slugs[0] && (
+              <Link
+                href={"/dashboard/" + sections[0].slugs[0]}
+                className="inline-flex w-fit items-center gap-2 rounded-button bg-brand-500 px-5 py-2.5 text-label font-bold text-brand-900 shadow-md transition hover:bg-brand-200"
+              >
+                {t.entities[sections[0].slugs[0] as keyof typeof t.entities] ??
+                  sections[0].slugs[0]}{" "}
+                →
+              </Link>
+            )}
           </div>
         </header>
 
-        {error && (
-          <div
-            role="alert"
-            className="rounded-card border border-amber-300 bg-amber-50/95 px-4 py-3 text-label text-amber-900 backdrop-blur-sm"
+        {counts.isError && (
+          <Alert tone="warning" title={t.states.offline}>
+            {t.dashboard.connectionError}
+          </Alert>
+        )}
+        {allFailed && !counts.isFetching && (
+          <Alert tone="warning" title={t.states.offline}>
+            {t.dashboard.connectionError}
+          </Alert>
+        )}
+
+        {noMembership && (
+          <ScreenState
+            variant="no-membership"
+            title={t.states.noMembership}
+            message={t.states.noMembershipBody}
+          />
+        )}
+
+        {!noMembership && counts.isPending && visibleCounted.length > 0 && (
+          <section
+            aria-busy="true"
+            aria-label={t.common.loading}
+            className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5"
           >
-            {error}
-          </div>
+            {visibleCounted.map((slug) => (
+              <div
+                key={slug}
+                className="rounded-card border border-white/80 bg-white/90 p-5 shadow-sm backdrop-blur-md"
+              >
+                <Skeleton className="h-8 w-16" />
+                <Skeleton className="mt-2 h-4 w-24" />
+              </div>
+            ))}
+          </section>
         )}
 
-        {!counts && !error && (
-          <div className="flex items-center justify-center rounded-card bg-white/80 py-20 backdrop-blur-sm">
-            <Spinner />
-          </div>
-        )}
-
-        {counts && (
+        {!noMembership && counts.data && !allFailed && (
           <section className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-            {COUNTED.map((slug) => (
+            {visibleCounted.map((slug) => (
               <Link
                 key={slug}
                 href={"/dashboard/" + slug}
                 className="rounded-card border border-white/80 bg-white/90 p-5 shadow-sm backdrop-blur-md transition hover:border-brand-500 hover:bg-white hover:shadow-md"
               >
                 <div className="text-title font-extrabold text-brand-900">
-                  {counts[slug] === null ? "—" : counts[slug]}
+                  {counts.data[slug] === null ? "—" : counts.data[slug]}
                 </div>
                 <div className="mt-1 text-label text-slate-brand">
-                  {t.entities[slug]}
+                  {t.entities[slug as keyof typeof t.entities] ?? slug}
                 </div>
                 <div className="mt-2 text-caption text-slate-brand/70">
                   {t.dashboard.records}
@@ -157,34 +176,46 @@ export default function DashboardPage() {
           </section>
         )}
 
-        <section>
-          <h2 className="text-title font-bold text-brand-900">
-            {t.dashboard.sectionsTitle}
-          </h2>
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {NAV_SECTIONS.map((section) => (
-              <div
-                key={section.labelKey}
-                className="rounded-card border border-white/80 bg-white/90 p-5 shadow-sm backdrop-blur-md"
-              >
-                <h3 className="text-label font-bold tracking-wide text-brand-700 uppercase">
-                  {t.nav[section.labelKey]}
-                </h3>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {section.slugs.map((slug) => (
-                    <Link
-                      key={slug}
-                      href={"/dashboard/" + slug}
-                      className="rounded-button bg-surface px-3 py-2 text-label font-medium text-brand-900 transition hover:bg-brand-200"
-                    >
-                      {t.entities[slug as keyof typeof t.entities] ?? slug}
-                    </Link>
-                  ))}
-                </div>
+        {!noMembership && (
+          <section>
+            <h2 className="text-title font-bold text-brand-900">
+              {t.dashboard.sectionsTitle}
+            </h2>
+            {sections.length === 0 ? (
+              <div className="mt-4">
+                <ScreenState
+                  variant="pending"
+                  title={t.states.pending}
+                  message={t.nav.pendingModules}
+                />
               </div>
-            ))}
-          </div>
-        </section>
+            ) : (
+              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {sections.map((section) => (
+                  <div
+                    key={section.labelKey}
+                    className="rounded-card border border-white/80 bg-white/90 p-5 shadow-sm backdrop-blur-md"
+                  >
+                    <h3 className="text-label font-bold tracking-wide text-brand-700 uppercase">
+                      {t.nav[section.labelKey]}
+                    </h3>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {section.slugs.map((slug) => (
+                        <Link
+                          key={slug}
+                          href={"/dashboard/" + slug}
+                          className="rounded-button bg-surface px-3 py-2 text-label font-medium text-brand-900 transition hover:bg-brand-200"
+                        >
+                          {t.entities[slug as keyof typeof t.entities] ?? slug}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
       </div>
     </>
   );

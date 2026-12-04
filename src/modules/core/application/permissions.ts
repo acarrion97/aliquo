@@ -1,0 +1,65 @@
+import { MODULES, type ModuleDef } from "@/modules/core/domain/modules";
+import { type RoleCode } from "@/modules/core/domain/roles";
+import { NAV_SECTIONS, type NavSection } from "@/lib/api/entities";
+
+/**
+ * Matriz de acceso a pantallas por rol, derivada de la seccion 04 del
+ * Documento Maestro v2.0. Defensa por defecto: un rol sin entrada no ve nada.
+ *
+ * Nota: el backend DEBE autorizar tambien (la autorizacion final es server-side);
+ * esta matriz gobierna solamente lo que se muestra en la interfaz.
+ */
+const ALL_SCREENS = [
+  "empresas",
+  "comunidades",
+  "personas",
+  "usuarios",
+  "unidades",
+  "roles",
+  "permisos",
+  "roles-permisos",
+  "membresias",
+  "relaciones-unidad",
+  "importaciones",
+  "errores-importacion",
+] as const;
+
+const ENTITY_ACCESS: Record<RoleCode, readonly string[]> = {
+  // Superadmin: gestion de clientes SaaS y salud de modulos (04).
+  superadmin: ALL_SCREENS,
+  // Administrador: todo lo de su comunidad; NO gestiona empresas (es SaaS/M10).
+  administrador: ALL_SCREENS.filter((slug) => slug !== "empresas"),
+  // Tesoreria: cobros, conciliacion y cartera (04) -> pantallas M03-M05 pendientes.
+  tesoreria: [],
+  // Directiva: indicadores e informes; solo lectura (04) -> M05 pendiente.
+  directiva: [],
+  // Residentes: portal M06 pendiente; sus unidades no son pantallas CRUD.
+  propietario: [],
+  inquilino: [],
+  // Guardia: nunca datos financieros ni administracion (04, prohibicion explicita).
+  guardia: [],
+  desconocido: [],
+};
+
+/** true si el rol puede ver la pantalla (CRUD) indicada. */
+export function canAccessEntity(slug: string, role: RoleCode): boolean {
+  return ENTITY_ACCESS[role].includes(slug);
+}
+
+/** Secciones de navegacion con las pantallas visibles para el rol. */
+export function visibleSections(role: RoleCode): NavSection[] {
+  return NAV_SECTIONS.map((section) => ({
+    ...section,
+    slugs: section.slugs.filter((slug) => canAccessEntity(slug, role)),
+  })).filter((section) => section.slugs.length > 0);
+}
+
+/** Modulos que el perfil puede usar (seccion 04/05). */
+export function modulesForRole(role: RoleCode): ModuleDef[] {
+  return MODULES.filter((module) => module.audience.includes(role));
+}
+
+/** Modulos del perfil con pantallas reales disponibles hoy. */
+export function availableModules(role: RoleCode): ModuleDef[] {
+  return modulesForRole(role).filter((module) => module.screens.length > 0);
+}

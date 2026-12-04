@@ -1,29 +1,38 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
+import { env } from "@/infrastructure/configuration/env";
+import { ApiError, notifyUnauthorized } from "@/infrastructure/api/errors";
 
-export class ApiError extends Error {
-  code: string;
-  status: number;
+export { ApiError, onUnauthorized } from "@/infrastructure/api/errors";
 
-  constructor(code: string, message: string, status: number) {
-    super(message);
-    this.name = "ApiError";
-    this.code = code;
-    this.status = status;
-  }
-}
+type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 type RequestOptions = {
-  method?: "GET" | "POST" | "PUT" | "DELETE";
+  method?: HttpMethod;
   body?: unknown;
   token?: string | null;
+  /** Query string: el backend actual no filtra, se envia igual por si acaso. */
+  query?: Record<string, string | number | boolean | undefined | null>;
 };
 
-/** Cliente HTTP basico contra aliquo-api (Bearer = access_token de Supabase). */
+function buildUrl(path: string, query?: RequestOptions["query"]): string {
+  const url = new URL(env.apiUrl + path);
+  if (query) {
+    for (const [key, value] of Object.entries(query)) {
+      if (value === undefined || value === null || value === "") continue;
+      url.searchParams.set(key, String(value));
+    }
+  }
+  return url.toString();
+}
+
+/**
+ * Cliente HTTP contra aliquo-api (Bearer = access_token de Supabase).
+ * Errores centralizados: red -> ApiError(status 0); 401 -> notifica y lanza.
+ */
 export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {}
 ): Promise<T> {
-  const { method = "GET", body, token } = options;
+  const { method = "GET", body, token, query } = options;
 
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = "Bearer " + token;
@@ -31,7 +40,7 @@ export async function apiRequest<T>(
 
   let res: Response;
   try {
-    res = await fetch(API_URL + path, {
+    res = await fetch(buildUrl(path, query), {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -55,11 +64,13 @@ export async function apiRequest<T>(
   if (!res.ok) {
     const err = (json as { error?: { code?: string; message?: string } })
       ?.error;
-    throw new ApiError(
+    const apiError = new ApiError(
       err?.code ?? "error",
       err?.message ?? "HTTP " + res.status,
       res.status
     );
+    if (apiError.isUnauthorized) notifyUnauthorized();
+    throw apiError;
   }
 
   return json as T;
@@ -67,9 +78,14 @@ export async function apiRequest<T>(
 
 type Row = Record<string, unknown>;
 
+/** CRUD generico sobre los recursos registrados en handlers.go del API. */
 export const api = {
-  list<T = Row>(entity: string, token?: string | null): Promise<T[]> {
-    return apiRequest<{ data: T[] }>("/api/v1/" + entity, { token }).then(
+  list<T = Row>(
+    entity: string,
+    token?: string | null,
+    query?: RequestOptions["query"]
+  ): Promise<T[]> {
+    return apiRequest<{ data: T[] }>("/api/v1/" + entity, { token, query }).then(
       (r) => r.data
     );
   },

@@ -8,9 +8,10 @@ import {
   type ReactNode,
 } from "react";
 import { es, en, type Dict } from "@/lib/i18n/dictionaries";
+import { STORAGE_KEYS } from "@/shared/constants/storage-keys";
 
 export type Lang = "es" | "en";
-const STORAGE_KEY = "alicoutas-lang";
+const STORAGE_KEY = STORAGE_KEYS.language;
 
 type LocaleCtx = {
   lang: Lang;

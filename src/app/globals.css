@@ -2,23 +2,27 @@
 
 /* ============================================================
    Tokens ALIQUO — manual de identidad v1
-   Colores: #053E34 / #118C69 / #39CE99 / #A2ECD1 / #F8FAF7 / #687E76
+   Colores: #053E34 / #118C69 / #39CE99 / #072E29 / #F8FAF7 / #E7EEE9 / #687E76
    ============================================================ */
 :root {
+  --aliquo-950: #072e29;
   --aliquo-900: #053e34;
   --aliquo-700: #118c69;
   --aliquo-500: #39ce99;
   --aliquo-200: #a2ecd1;
+  --aliquo-100: #e7eee9;
   --aliquo-surface: #f8faf7;
   --aliquo-slate: #687e76;
 }
 
 @theme inline {
   /* Paleta de marca */
+  --color-brand-950: var(--aliquo-950);
   --color-brand-900: var(--aliquo-900);
   --color-brand-700: var(--aliquo-700);
   --color-brand-500: var(--aliquo-500);
   --color-brand-200: var(--aliquo-200);
+  --color-brand-100: var(--aliquo-100);
   --color-surface: var(--aliquo-surface);
   --color-slate-brand: var(--aliquo-slate);
 

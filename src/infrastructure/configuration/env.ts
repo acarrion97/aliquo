@@ -1,0 +1,14 @@
+/**
+ * Acceso centralizado a variables de entorno publicas.
+ * En produccion solo cambian credenciales: el codigo no cambia.
+ * Los valores por defecto apuntan al stack local de desarrollo.
+ */
+export const env = {
+  /** URL base de Supabase Auth (Kong). */
+  supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://localhost:54326",
+  /** Clave anonima publica firmada con el JWT_SECRET del stack. */
+  supabaseAnonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
+  /** URL base de la API ALIQUO (Gin). */
+  apiUrl: process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080",
+  isProduction: process.env.NODE_ENV === "production",
+} as const;

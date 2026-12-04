@@ -77,7 +77,8 @@ Servicios esperados:
 | Supabase Auth (Kong) | `http://localhost:54326` |
 | Postgres | `127.0.0.1:54325` |
 
-El CORS del API admite `http://localhost:3000` (origen del servidor de desarrollo).
+El CORS del API refleja el origen cuando `CORS_ALLOW_ORIGIN` no está
+definido (solo desarrollo). Ver `docs/BACKEND_BUGS.md` (BUG-06).
 
 ---
 
@@ -85,11 +86,12 @@ El CORS del API admite `http://localhost:3000` (origen del servidor de desarroll
 
 Copia `.env.example` a `.env.local` y completa los valores:
 
-- `NEXT_PUBLIC_SUPABASE_URL` — gateway de Supabase Auth (p. ej. `http://localhost:54326`)
+- `NEXT_PUBLIC_SUPABASE_URL` — gateway de Supabase Auth (Kong, p. ej. `http://localhost:54326`)
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — clave anónima pública firmada con el `JWT_SECRET` del stack
 - `NEXT_PUBLIC_API_URL` — URL base de la API (p. ej. `http://localhost:8080`)
 
 En producción solo se sustituyen credenciales: el código no cambia.
+Si faltan, `/login` muestra un estado de error de configuración.
 
 ---
 
@@ -101,6 +103,7 @@ npm run dev     # servidor de desarrollo (http://localhost:3000)
 npm run build   # build de producción
 npm run start   # sirve el build de producción
 npm run lint    # eslint
+npm test        # vitest (permisos, membresías, formato)
 ```
 
 ---
@@ -111,25 +114,32 @@ npm run lint    # eslint
 src/
   app/                      # Rutas (App Router)
     page.tsx                # Landing principal
-    login/                  # Inicio de sesión y registro
-    dashboard/              # Panel protegido
-      page.tsx              # Vista general con métricas y secciones
-      [entity]/             # CRUD genérico de las 12 entidades
+    login/                  # Login, registro, recuperación y cambio de clave
+    dashboard/              # Panel protegido (AuthGate + AppShell)
+      page.tsx              # Resumen con contadores y secciones por rol
+      [entity]/             # CRUD genérico (EntityGuard + ResourceView)
     globals.css             # Tokens del manual de identidad v1
-    manifest.ts             # Manifest PWA
-  components/               # AppShell, AuthGate, ResourceView, RegisterSW, ui/
-  lib/
-    auth.tsx                # Sesión Supabase (AuthProvider)
-    i18n.tsx                # Proveedor bilingüe ES/EN (LocaleProvider)
-    i18n/dictionaries.ts    # Diccionarios ES/EN
-    api/                    # Cliente HTTP + definición de los 12 recursos
-    supabase/client.ts      # Cliente Supabase JS
+    proxy.ts                # Protección de rutas (Next 16, sustituye middleware.ts)
+  modules/core/             # feature "core" (Clean Architecture)
+    domain/                 # roles.ts, modules.ts
+    application/            # auth-context.tsx (sesión/perfil/rol), permissions.ts
+    presentation/           # AppShell, AuthGate, EntityGuard, CommunitySelector
+  shared/
+    ui/                     # design system (27 componentes) + ScreenState
+    utils/, constants/      # cn, format (USD/Guayaquil), storage-keys
+  infrastructure/
+    api/                    # cliente HTTP + errores centralizados
+    auth/                   # cliente Supabase (@supabase/ssr)
+    configuration/, query/, storage/
+  composition/providers.tsx # Query > Toast > Locale > Auth
+  components/               # ResourceView (CRUD genérico), RegisterSW
 public/
   icon.svg                  # Isotipo/ícono de la aplicación
   images/                   # Recursos visuales de la landing y dashboard
   sw.js                     # Service worker PWA
-scripts/
-  smoke.mjs                 # Prueba rápida de login + API autenticada
+docs/
+  SETUP.md                  # arranque del entorno y alta inicial de usuarios
+  BACKEND_BUGS.md           # hallazgos del backend (sin modificar aliquo-api)
 ```
 
 ---
@@ -137,6 +147,14 @@ scripts/
 ## Autenticación y PWA
 
 1. Login contra Supabase Auth (GoTrue vía Kong) con correo y contraseña.
-2. El `access_token` (`HS256`) se gestiona en la sesión de Supabase JS.
-3. Cada petición a `aliquo-api` envía `Authorization: Bearer <access_token>`.
-4. `app/manifest.ts` genera el manifest PWA (`standalone`, `#053E34`) y `public/sw.js` cachea estáticos en producción dejando las llamadas a API/Auth siempre en red.
+2. La sesión vive en **cookies** (`@supabase/ssr`): `src/proxy.ts` protege
+   `/dashboard/*` en el borde y `AuthGate` valida en cliente.
+3. El `access_token` (`HS256`) se envía a `aliquo-api` como
+   `Authorization: Bearer <access_token>`. **Atención:** hoy el backend
+   no lo valida (ver `docs/BACKEND_BUGS.md`, BUG-01).
+4. El rol activo es el de la **membresía vigente** de la comunidad
+   seleccionada (§04); sin membresía vigente se muestra un estado
+   explicativo y no se piden datos.
+5. `app/manifest.ts` genera el manifest PWA (`standalone`, `#053E34`) y
+   `public/sw.js` cachea estáticos en producción dejando las llamadas a
+   API/Auth siempre en red.

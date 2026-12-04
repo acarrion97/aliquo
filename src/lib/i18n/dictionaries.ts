@@ -32,6 +32,20 @@ export const es = {
     haveAccount: "¿Ya tienes cuenta? Inicia sesión",
     demoHint: "Demo local: admin@aliquo.test / Demo1234!",
     welcome: "Hola",
+    forgotPassword: "¿Olvidaste tu contraseña?",
+    recover: "Recuperar contraseña",
+    resetSent:
+      "Si el correo existe, recibirás un enlace para restablecer la contraseña.",
+    recoveryTitle: "Elige una nueva contraseña",
+    newPassword: "Nueva contraseña",
+    confirmPassword: "Confirmar contraseña",
+    updatePassword: "Actualizar contraseña",
+    passwordUpdated: "Contraseña actualizada. Ya puedes iniciar sesión.",
+    passwordMismatch: "Las contraseñas no coinciden.",
+    expired: "Tu sesión expiró. Inicia sesión de nuevo.",
+    backToSignIn: "Volver a iniciar sesión",
+    configError:
+      "Falta configurar Supabase (NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY). Copia .env.example a .env.local.",
   },
   nav: {
     dashboard: "Inicio",
@@ -41,6 +55,40 @@ export const es = {
     sectionOperacion: "Operación",
     language: "Idioma",
     menu: "Menú",
+    community: "Comunidad activa",
+    noCommunity: "Sin comunidad asignada",
+    role: "Perfil",
+    pendingModules:
+      "Los módulos de tu perfil aún no tienen pantallas disponibles. Se habilitarán cuando el backend exponga sus endpoints.",
+  },
+  states: {
+    empty: "Sin información disponible",
+    error: "No se pudo cargar la información",
+    forbidden: "Acceso restringido",
+    forbiddenBody: "Tu perfil no tiene permiso para ver esta sección.",
+    unauthorized: "Sesión requerida",
+    unauthorizedBody: "Inicia sesión para continuar.",
+    offline: "Sin conexión",
+    offlineBody:
+      "No se pudo conectar con la API. Verifica que el stack de aliquo-api esté levantado.",
+    expired: "Sesión expirada",
+    expiredBody: "Tu sesión terminó. Vuelve a iniciar sesión.",
+    missingProfile: "Usuario sin configurar",
+    missingProfileBody:
+      "Tu correo tiene sesión válida pero aún no existe en ALIQUO. Pide a un administrador crear tu usuario.",
+    noMembership: "Sin membresía vigente",
+    noMembershipBody:
+      "No perteneces a ninguna comunidad con rol vigente. Contacta al administrador de tu comunidad.",
+    pending: "En preparación",
+    pendingBody:
+      "Esta funcionalidad requiere endpoints del backend que aún no están disponibles.",
+    profileError: "No se pudo cargar tu perfil",
+  },
+  validation: {
+    required: "Este campo es obligatorio",
+    email: "Ingresa un correo válido",
+    passwordMin: "Mínimo 8 caracteres",
+    number: "Ingresa un número válido",
   },
   landing: {
     tagline: "Gestión residencial sin fricción",
@@ -182,6 +230,20 @@ export const en: Dict = {
     haveAccount: "Already have an account? Sign in",
     demoHint: "Local demo: admin@aliquo.test / Demo1234!",
     welcome: "Hello",
+    forgotPassword: "Forgot your password?",
+    recover: "Recover password",
+    resetSent:
+      "If the email exists, you'll receive a link to reset the password.",
+    recoveryTitle: "Choose a new password",
+    newPassword: "New password",
+    confirmPassword: "Confirm password",
+    updatePassword: "Update password",
+    passwordUpdated: "Password updated. You can sign in now.",
+    passwordMismatch: "Passwords do not match.",
+    expired: "Your session expired. Please sign in again.",
+    backToSignIn: "Back to sign in",
+    configError:
+      "Supabase is not configured (NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY). Copy .env.example to .env.local.",
   },
   nav: {
     dashboard: "Home",
@@ -191,6 +253,40 @@ export const en: Dict = {
     sectionOperacion: "Operations",
     language: "Language",
     menu: "Menu",
+    community: "Active community",
+    noCommunity: "No community assigned",
+    role: "Profile",
+    pendingModules:
+      "Your profile modules don't have screens yet. They will be enabled when the backend exposes their endpoints.",
+  },
+  states: {
+    empty: "No information available",
+    error: "Could not load the information",
+    forbidden: "Access restricted",
+    forbiddenBody: "Your profile is not allowed to view this section.",
+    unauthorized: "Sign-in required",
+    unauthorizedBody: "Sign in to continue.",
+    offline: "Offline",
+    offlineBody:
+      "Could not reach the API. Make sure the aliquo-api stack is running.",
+    expired: "Session expired",
+    expiredBody: "Your session ended. Please sign in again.",
+    missingProfile: "User not configured",
+    missingProfileBody:
+      "Your email has a valid session but no ALIQUO user yet. Ask an administrator to create your user.",
+    noMembership: "No active membership",
+    noMembershipBody:
+      "You don't belong to any community with an active role. Contact your community administrator.",
+    pending: "Coming soon",
+    pendingBody:
+      "This feature requires backend endpoints that are not available yet.",
+    profileError: "Could not load your profile",
+  },
+  validation: {
+    required: "This field is required",
+    email: "Enter a valid email address",
+    passwordMin: "At least 8 characters",
+    number: "Enter a valid number",
   },
   landing: {
     tagline: "Friction-free residential management",

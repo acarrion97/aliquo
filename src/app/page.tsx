@@ -4,9 +4,9 @@ import { useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useAuth } from "@/lib/auth";
+import { useAuth } from "@/modules/core/application/auth-context";
 import { useLocale } from "@/lib/i18n";
-import { Spinner } from "@/components/ui/Spinner";
+import { Spinner } from "@/shared/ui/Spinner";
 
 export default function Home() {
   const { session, loading } = useAuth();

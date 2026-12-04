@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Manrope, Inter } from "next/font/google";
 import "./globals.css";
-import { Providers } from "@/components/Providers";
+import { Providers } from "@/composition/providers";
 import { RegisterSW } from "@/components/RegisterSW";
 
 const manrope = Manrope({

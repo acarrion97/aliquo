@@ -1,7 +1,10 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { Loader2 } from "lucide-react";
+import { cn } from "@/shared/utils/cn";
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: "primary" | "secondary" | "danger" | "ghost";
+  size?: "sm" | "md" | "lg";
   loading?: boolean;
   children: ReactNode;
 };
@@ -14,10 +17,17 @@ const VARIANTS: Record<NonNullable<Props["variant"]>, string> = {
   ghost: "text-brand-700 hover:bg-brand-200/40",
 };
 
+const SIZES: Record<NonNullable<Props["size"]>, string> = {
+  sm: "px-3 py-1.5 text-caption",
+  md: "px-4 py-2.5 text-label",
+  lg: "px-6 py-3 text-body",
+};
+
 export function Button({
   variant = "primary",
+  size = "md",
   loading = false,
-  className = "",
+  className,
   disabled,
   children,
   ...rest
@@ -26,16 +36,16 @@ export function Button({
     <button
       {...rest}
       disabled={disabled || loading}
-      className={
-        "inline-flex items-center justify-center gap-2 rounded-button px-4 py-2.5 text-label font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 " +
-        VARIANTS[variant] +
-        " " +
+      aria-busy={loading || undefined}
+      className={cn(
+        "inline-flex items-center justify-center gap-2 rounded-button font-semibold transition",
+        "disabled:cursor-not-allowed disabled:opacity-60",
+        VARIANTS[variant],
+        SIZES[size],
         className
-      }
-    >
-      {loading && (
-        <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
       )}
+    >
+      {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
       {children}
     </button>
   );
