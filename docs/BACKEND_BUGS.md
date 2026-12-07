@@ -1,13 +1,27 @@
 # ALIQUO — Hallazgos del backend (`aliquo-api`)
 
 > **Alcance:** este documento **solo registra** hallazgos detectados durante
-> la construcción del frontend. No se ha modificado `aliquo-api`. Cada
+> la construcción del frontend. Cada
 > hallazgo indica dónde está, qué efecto tiene y cómo se mitigó (o por qué
 > no se pudo mitigar del lado del frontend).
 >
 > Archivos revisados: `internal/api/router.go`, `internal/api/auth.go`,
 > `internal/api/handlers.go`, `internal/api/middleware.go`,
 > `supabase/init/001-plataforma-base.sql`.
+>
+> **Estado (07-12-2026):** desde la primera revisión el backend avanzó y
+> dos hallazgos quedaron resueltos en código:
+>
+> - **BUG-01 — resuelto:** `router.go` monta `withAuth()` en el grupo
+>   `/api/v1` y valida el JWT de Supabase (`JWT_SECRET` / `JWT_ISSUER` en
+>   `docker-compose.yml`). Sin `JWT_SECRET` el middleware avisa en el log y
+>   deja las rutas abiertas (comportamiento documentado en `auth.go`).
+> - **BUG-01b — resuelto a medias:** `roles`, `permisos`,
+>   `roles-permisos` y `membresias` ya son entidades registradas en
+>   `handlers.go` (46 en total). Sigue sin existir un `GET /api/v1/me` que
+>   devuelva `{usuario, membresias, permisos}` de una sola vez.
+>
+> El resto de hallazgos (BUG-02 a BUG-07) sigue vigente.
 
 ---
 

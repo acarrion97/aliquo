@@ -262,6 +262,157 @@ export const RELATIONS: Partial<Record<FieldKey, RelationCfg>> = {
       str(r.email) ||
       str(r.numero_identificacion),
   },
+  // --- ALIQUO Access (Documento Maestro v2.3, seccion 10.4) ---
+  visitante_id: {
+    entity: "visitantes",
+    idKey: "visitante_id",
+    format: (r) =>
+      [str(r.nombres), str(r.apellidos)].filter(Boolean).join(" ") ||
+      `#${str(r.visitante_id)}`,
+  },
+  invitacion_id: {
+    entity: "invitaciones",
+    idKey: "invitacion_id",
+    format: (r) =>
+      [`#${str(r.invitacion_id)}`, str(r.tipo_invitacion)]
+        .filter(Boolean)
+        .join(" · ") || `#${str(r.invitacion_id)}`,
+  },
+  relacion_unidad_id: {
+    entity: "relaciones-unidad",
+    idKey: "relacion_unidad_id",
+    format: (r) => `#${str(r.relacion_unidad_id)}`,
+  },
+  punto_acceso_id: {
+    entity: "puntos-acceso",
+    idKey: "punto_acceso_id",
+    format: (r) => str(r.nombre) || `#${str(r.punto_acceso_id)}`,
+  },
+  dispositivo_acceso_id: {
+    entity: "dispositivos-acceso",
+    idKey: "dispositivo_acceso_id",
+    format: (r) =>
+      str(r.nombre) || str(r.codigo) || `#${str(r.dispositivo_acceso_id)}`,
+  },
+  sesion_dispositivo_id: {
+    entity: "sesiones-dispositivos",
+    idKey: "sesion_dispositivo_id",
+    format: (r) =>
+      [str(r.inicio), str(r.user_agent)].filter(Boolean).join(" · ") ||
+      `#${str(r.sesion_dispositivo_id)}`,
+  },
+  credencial_qr_id: {
+    entity: "credenciales-qr",
+    idKey: "credencial_qr_id",
+    format: (r) => `#${str(r.credencial_qr_id)}`,
+  },
+  cupo_invitacion_id: {
+    entity: "cupos-invitaciones",
+    idKey: "cupo_invitacion_id",
+    format: (r) =>
+      [
+        str(r.tipo_invitacion),
+        str(r.limite_mensual) ? `máx. ${str(r.limite_mensual)}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ") || `#${str(r.cupo_invitacion_id)}`,
+  },
+  evento_acceso_id: {
+    entity: "eventos-de-acceso",
+    idKey: "evento_acceso_id",
+    format: (r) =>
+      [`#${str(r.evento_acceso_id)}`, str(r.tipo_evento)]
+        .filter(Boolean)
+        .join(" · ") || `#${str(r.evento_acceso_id)}`,
+  },
+  evento_origen_id: {
+    entity: "eventos-de-acceso",
+    idKey: "evento_acceso_id",
+    format: (r) => `#${str(r.evento_acceso_id)}`,
+  },
+  guardia_usuario_id: {
+    entity: "usuarios",
+    idKey: "usuario_id",
+    format: (r) =>
+      str(r.nombre_usuario)
+        ? str(r.email)
+          ? `${str(r.nombre_usuario)} (${str(r.email)})`
+          : str(r.nombre_usuario)
+        : str(r.email),
+  },
+  cancelada_por: {
+    entity: "usuarios",
+    idKey: "usuario_id",
+    format: (r) =>
+      str(r.nombre_usuario)
+        ? str(r.email)
+          ? `${str(r.nombre_usuario)} (${str(r.email)})`
+          : str(r.nombre_usuario)
+        : str(r.email),
+  },
+  // --- Documentos y soporte (Documento Maestro v2.3, seccion 10.5) ---
+  documento_id: {
+    entity: "documentos",
+    idKey: "documento_id",
+    format: (r) =>
+      [str(r.titulo), str(r.tipo)].filter(Boolean).join(" · ") ||
+      `#${str(r.documento_id)}`,
+  },
+  adjunto_id: {
+    entity: "adjuntos",
+    idKey: "adjunto_id",
+    format: (r) =>
+      [str(r.storage_path), str(r.estado_escaneo)]
+        .filter(Boolean)
+        .join(" · ") || `#${str(r.adjunto_id)}`,
+  },
+  ticket_id: {
+    entity: "tickets",
+    idKey: "ticket_id",
+    format: (r) =>
+      [`#${str(r.ticket_id)}`, str(r.titulo)].filter(Boolean).join(" · ") ||
+      `#${str(r.ticket_id)}`,
+  },
+  subido_por: {
+    entity: "usuarios",
+    idKey: "usuario_id",
+    format: (r) =>
+      str(r.nombre_usuario)
+        ? str(r.email)
+          ? `${str(r.nombre_usuario)} (${str(r.email)})`
+          : str(r.nombre_usuario)
+        : str(r.email),
+  },
+  otorgado_por: {
+    entity: "usuarios",
+    idKey: "usuario_id",
+    format: (r) =>
+      str(r.nombre_usuario)
+        ? str(r.email)
+          ? `${str(r.nombre_usuario)} (${str(r.email)})`
+          : str(r.nombre_usuario)
+        : str(r.email),
+  },
+  solicitante_id: {
+    entity: "usuarios",
+    idKey: "usuario_id",
+    format: (r) =>
+      str(r.nombre_usuario)
+        ? str(r.email)
+          ? `${str(r.nombre_usuario)} (${str(r.email)})`
+          : str(r.nombre_usuario)
+        : str(r.email),
+  },
+  responsable_id: {
+    entity: "usuarios",
+    idKey: "usuario_id",
+    format: (r) =>
+      str(r.nombre_usuario)
+        ? str(r.email)
+          ? `${str(r.nombre_usuario)} (${str(r.email)})`
+          : str(r.nombre_usuario)
+        : str(r.email),
+  },
 };
 
 export type EntityCfg = {
@@ -298,6 +449,39 @@ const TIPO_AJUSTE = ["descuento", "recargo", "anulacion", "correccion"];
 const METODO_PAGO = ["transferencia", "deposito", "efectivo", "cheque", "tarjeta"];
 const TIPO_CUENTA = ["corriente", "ahorro", "otro"];
 const FRECUENCIA = ["mensual", "bimestral", "trimestral", "semestral", "anual"];
+// ALIQUO Access (Documento Maestro v2.3, seccion 10.4). Los catalogos de
+// estados y tipos figuran como "pendientes" en el documento: se proponen aqui.
+const TIPO_VISITANTE = ["particular", "proveedor", "servicio", "delivery"];
+const TIPO_IDENTIFICACION_VISITANTE = ["CI", "RUC", "PAS", "CE"];
+const TIPO_INVITACION = ["puntual", "recurrente", "evento"];
+const ESTADO_INVITACION = ["vigente", "utilizada", "vencida", "cancelada"];
+const ESTADO_CREDENCIAL = ["activo", "agotado", "vencido", "revocado"];
+const TIPO_PUNTO_ACCESO = ["garita", "porton", "vehicular", "peatonal"];
+const ESTADO_SESION = ["activa", "cerrada"];
+const MOTIVO_CIERRE_SESION = ["logout", "timeout", "revocacion", "error"];
+const TIPO_EVENTO_ACCESO = ["entrada", "salida", "denegado", "revocado"];
+const MOTIVO_MOVIMIENTO_CUPO = [
+  "manual",
+  "excepcion",
+  "devolucion",
+  "ajuste",
+];
+const TIPO_ARCHIVO_ACCESO = ["foto", "video", "documento"];
+const ESTADO_MEDIA = ["disponible", "retenida", "eliminada"];
+// Documentos y soporte (Documento Maestro v2.3, seccion 10.5). Los catalogos
+// de tipos, estados y categorias figuran como "pendientes" en el documento:
+// se proponen aqui.
+const TIPO_DOCUMENTO = ["contrato", "acta", "reglamento", "comprobante", "otro"];
+const ESTADO_ESCANEO = ["pendiente", "aprobado", "rechazado"];
+const ESTADO_TICKET = ["abierto", "en_proceso", "resuelto", "cerrado"];
+const PRIORIDAD_TICKET = ["baja", "media", "alta", "urgente"];
+const CATEGORIA_TICKET = [
+  "mantenimiento",
+  "seguridad",
+  "administrativo",
+  "queja",
+  "otro",
+];
 
 export const ENTITIES: Record<string, EntityCfg> = {
   empresas: {
@@ -960,6 +1144,499 @@ export const ENTITIES: Record<string, EntityCfg> = {
       { key: "motivo", type: "text" },
     ],
   },
+  // --- ALIQUO Access (Documento Maestro v2.3, seccion 10.4) ---
+  visitantes: {
+    slug: "visitantes",
+    idKey: "visitante_id",
+    columns: [
+      { key: "visitante_id", kind: "number" },
+      { key: "nombres" },
+      { key: "apellidos" },
+      { key: "tipo_visitante" },
+      { key: "numero_identificacion" },
+      { key: "telefono_contacto" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_creacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "nombres", type: "text", required: true },
+      { key: "apellidos", type: "text", required: true },
+      {
+        key: "tipo_visitante",
+        type: "select",
+        required: true,
+        options: TIPO_VISITANTE,
+      },
+      {
+        key: "tipo_identificacion",
+        type: "select",
+        options: TIPO_IDENTIFICACION_VISITANTE,
+      },
+      { key: "numero_identificacion", type: "text" },
+      { key: "telefono_contacto", type: "text" },
+      { key: "estado", type: "select", required: true, options: ESTADO },
+    ],
+  },
+  invitaciones: {
+    slug: "invitaciones",
+    idKey: "invitacion_id",
+    columns: [
+      { key: "invitacion_id", kind: "number" },
+      { key: "visitante_id", kind: "relation" },
+      { key: "tipo_invitacion" },
+      { key: "usuario_id", kind: "relation" },
+      { key: "unidad_id", kind: "relation" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "validez_inicio", kind: "datetime" },
+      { key: "validez_final", kind: "datetime" },
+      { key: "estado", kind: "badge" },
+      { key: "motivo" },
+      { key: "cancelada_en", kind: "datetime" },
+      { key: "cancelada_por", kind: "relation" },
+      { key: "fecha_creacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "usuario_id", type: "relation", required: true },
+      { key: "unidad_id", type: "relation", required: true },
+      { key: "visitante_id", type: "relation" },
+      { key: "relacion_unidad_id", type: "relation" },
+      {
+        key: "tipo_invitacion",
+        type: "select",
+        required: true,
+        options: TIPO_INVITACION,
+      },
+      { key: "motivo", type: "text" },
+      { key: "validez_inicio", type: "date", required: true },
+      { key: "validez_final", type: "date", required: true },
+      {
+        key: "estado",
+        type: "select",
+        required: true,
+        options: ESTADO_INVITACION,
+      },
+      { key: "cancelada_en", type: "date" },
+      { key: "cancelada_por", type: "relation" },
+    ],
+  },
+  "credenciales-qr": {
+    slug: "credenciales-qr",
+    idKey: "credencial_qr_id",
+    columns: [
+      { key: "credencial_qr_id", kind: "number" },
+      { key: "invitacion_id", kind: "relation" },
+      { key: "token_hash" },
+      { key: "fecha_expiracion", kind: "datetime" },
+      { key: "usos_consumidos", kind: "number" },
+      { key: "limite_usos", kind: "number" },
+      { key: "revocado_en", kind: "datetime" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_modificacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "invitacion_id", type: "relation", required: true },
+      { key: "token_hash", type: "text", required: true },
+      { key: "fecha_expiracion", type: "date", required: true },
+      { key: "usos_consumidos", type: "number", required: true },
+      { key: "limite_usos", type: "number", required: true },
+      { key: "revocado_en", type: "date" },
+      {
+        key: "estado",
+        type: "select",
+        required: true,
+        options: ESTADO_CREDENCIAL,
+      },
+    ],
+  },
+  "cupos-invitaciones": {
+    slug: "cupos-invitaciones",
+    idKey: "cupo_invitacion_id",
+    columns: [
+      { key: "cupo_invitacion_id", kind: "number" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "persona_id", kind: "relation" },
+      { key: "tipo_invitacion" },
+      { key: "limite_mensual", kind: "number" },
+      { key: "permite_excepcion", kind: "boolean" },
+      { key: "vigente_desde", kind: "date" },
+      { key: "vigente_hasta", kind: "date" },
+      { key: "estado", kind: "badge" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "persona_id", type: "relation" },
+      { key: "tipo_invitacion", type: "select", options: TIPO_INVITACION },
+      { key: "limite_mensual", type: "number", required: true },
+      { key: "permite_excepcion", type: "boolean", required: true },
+      { key: "vigente_desde", type: "date", required: true },
+      { key: "vigente_hasta", type: "date" },
+      { key: "estado", type: "select", required: true, options: ESTADO },
+    ],
+  },
+  "movimientos-cupos": {
+    slug: "movimientos-cupos",
+    idKey: "movimiento_cupo_id",
+    columns: [
+      { key: "movimiento_cupo_id", kind: "number" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "persona_id", kind: "relation" },
+      { key: "invitacion_id", kind: "relation" },
+      { key: "cupo_invitacion_id", kind: "relation" },
+      { key: "periodo", kind: "date" },
+      { key: "delta", kind: "number" },
+      { key: "motivo" },
+      { key: "creado_por", kind: "relation" },
+      { key: "fecha_creacion", kind: "datetime" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "persona_id", type: "relation", required: true },
+      { key: "invitacion_id", type: "relation", required: true },
+      { key: "cupo_invitacion_id", type: "relation", required: true },
+      { key: "periodo", type: "date", required: true },
+      { key: "delta", type: "number", required: true },
+      {
+        key: "motivo",
+        type: "select",
+        required: true,
+        options: MOTIVO_MOVIMIENTO_CUPO,
+      },
+      { key: "creado_por", type: "relation", required: true },
+    ],
+  },
+  "puntos-acceso": {
+    slug: "puntos-acceso",
+    idKey: "punto_acceso_id",
+    columns: [
+      { key: "punto_acceso_id", kind: "number" },
+      { key: "nombre" },
+      { key: "tipo" },
+      { key: "direccion" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_modificacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "nombre", type: "text", required: true },
+      { key: "tipo", type: "select", required: true, options: TIPO_PUNTO_ACCESO },
+      { key: "direccion", type: "text", required: true },
+      { key: "estado", type: "select", required: true, options: ESTADO },
+    ],
+  },
+  "dispositivos-acceso": {
+    slug: "dispositivos-acceso",
+    idKey: "dispositivo_acceso_id",
+    columns: [
+      { key: "dispositivo_acceso_id", kind: "number" },
+      { key: "codigo" },
+      { key: "nombre" },
+      { key: "punto_acceso_id", kind: "relation" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "ultima_conexion", kind: "datetime" },
+      { key: "revocado_en", kind: "datetime" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_modificacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "punto_acceso_id", type: "relation", required: true },
+      { key: "codigo", type: "text", required: true },
+      { key: "nombre", type: "text", required: true },
+      { key: "ultima_conexion", type: "date" },
+      { key: "revocado_en", type: "date" },
+      { key: "estado", type: "select", required: true, options: ESTADO },
+    ],
+  },
+  "guardias-puntos-acceso": {
+    slug: "guardias-puntos-acceso",
+    idKey: "guardia_punto_acceso_id",
+    columns: [
+      { key: "guardia_punto_acceso_id", kind: "number" },
+      { key: "usuario_id", kind: "relation" },
+      { key: "punto_acceso_id", kind: "relation" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "vigente_desde", kind: "date" },
+      { key: "vigente_hasta", kind: "date" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_modificacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "usuario_id", type: "relation", required: true },
+      { key: "punto_acceso_id", type: "relation", required: true },
+      { key: "vigente_desde", type: "date", required: true },
+      { key: "vigente_hasta", type: "date" },
+      { key: "estado", type: "select", required: true, options: ESTADO },
+    ],
+  },
+  "sesiones-dispositivos": {
+    slug: "sesiones-dispositivos",
+    idKey: "sesion_dispositivo_id",
+    columns: [
+      { key: "sesion_dispositivo_id", kind: "number" },
+      { key: "dispositivo_acceso_id", kind: "relation" },
+      { key: "usuario_id", kind: "relation" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "inicio", kind: "datetime" },
+      { key: "fin", kind: "datetime" },
+      { key: "ip" },
+      { key: "user_agent" },
+      { key: "motivo_cierre" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_modificacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "dispositivo_acceso_id", type: "relation", required: true },
+      { key: "usuario_id", type: "relation", required: true },
+      { key: "inicio", type: "date", required: true },
+      { key: "fin", type: "date" },
+      { key: "ip", type: "text", required: true },
+      { key: "user_agent", type: "text", required: true },
+      { key: "motivo_cierre", type: "select", options: MOTIVO_CIERRE_SESION },
+      { key: "estado", type: "select", required: true, options: ESTADO_SESION },
+    ],
+  },
+  "eventos-de-acceso": {
+    slug: "eventos-de-acceso",
+    idKey: "evento_acceso_id",
+    columns: [
+      { key: "evento_acceso_id", kind: "number" },
+      { key: "tipo_evento" },
+      { key: "resultado" },
+      { key: "fecha_ocurrencia", kind: "datetime" },
+      { key: "invitacion_id", kind: "relation" },
+      { key: "punto_acceso_id", kind: "relation" },
+      { key: "guardia_usuario_id", kind: "relation" },
+      { key: "dispositivo_acceso_id", kind: "relation" },
+      { key: "sesion_dispositivo_id", kind: "relation" },
+      { key: "unidad_id", kind: "relation" },
+      { key: "identidad_verificada", kind: "boolean" },
+      { key: "razon" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "fecha_creacion", kind: "datetime" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      {
+        key: "tipo_evento",
+        type: "select",
+        required: true,
+        options: TIPO_EVENTO_ACCESO,
+      },
+      { key: "resultado", type: "text", required: true },
+      { key: "fecha_ocurrencia", type: "date", required: true },
+      { key: "punto_acceso_id", type: "relation", required: true },
+      { key: "guardia_usuario_id", type: "relation", required: true },
+      { key: "dispositivo_acceso_id", type: "relation", required: true },
+      { key: "sesion_dispositivo_id", type: "relation", required: true },
+      { key: "invitacion_id", type: "relation" },
+      { key: "credencial_qr_id", type: "relation" },
+      { key: "evento_origen_id", type: "relation" },
+      { key: "unidad_id", type: "relation" },
+      { key: "razon", type: "text" },
+      { key: "identidad_verificada", type: "boolean" },
+    ],
+  },
+  "media-acceso": {
+    slug: "media-acceso",
+    idKey: "media_acceso_id",
+    columns: [
+      { key: "media_acceso_id", kind: "number" },
+      { key: "tipo_archivo" },
+      { key: "evento_acceso_id", kind: "relation" },
+      { key: "adjunto_id", kind: "number" },
+      { key: "conservar_hasta", kind: "datetime" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_modificacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "evento_acceso_id", type: "relation", required: true },
+      {
+        key: "tipo_archivo",
+        type: "select",
+        required: true,
+        options: TIPO_ARCHIVO_ACCESO,
+      },
+      { key: "adjunto_id", type: "number", required: true },
+      { key: "conservar_hasta", type: "date", required: true },
+      { key: "estado", type: "select", required: true, options: ESTADO_MEDIA },
+    ],
+  },
+  // --- Documentos y soporte (Documento Maestro v2.3, seccion 10.5) ---
+  documentos: {
+    slug: "documentos",
+    idKey: "documento_id",
+    columns: [
+      { key: "documento_id", kind: "number" },
+      { key: "titulo" },
+      { key: "tipo" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "unidad_id", kind: "relation" },
+      { key: "persona_id", kind: "relation" },
+      { key: "vigente_desde", kind: "date" },
+      { key: "vigente_hasta", kind: "date" },
+      { key: "visibilidad", kind: "boolean" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_creacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "titulo", type: "text", required: true },
+      { key: "tipo", type: "select", required: true, options: TIPO_DOCUMENTO },
+      { key: "visibilidad", type: "boolean", required: true },
+      { key: "unidad_id", type: "relation" },
+      { key: "persona_id", type: "relation" },
+      { key: "vigente_desde", type: "date" },
+      { key: "vigente_hasta", type: "date" },
+      { key: "estado", type: "select", required: true, options: ESTADO },
+    ],
+  },
+  adjuntos: {
+    slug: "adjuntos",
+    idKey: "adjunto_id",
+    columns: [
+      { key: "adjunto_id", kind: "number" },
+      { key: "storage_path" },
+      { key: "mime_type" },
+      { key: "tamanio", kind: "number" },
+      { key: "documento_id", kind: "relation" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "subido_por", kind: "relation" },
+      { key: "pago_id", kind: "relation" },
+      { key: "estado_escaneo", kind: "badge" },
+      { key: "checksum" },
+      { key: "conservar_hasta", kind: "datetime" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_creacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "subido_por", type: "relation", required: true },
+      { key: "storage_path", type: "text", required: true },
+      { key: "mime_type", type: "text", required: true },
+      { key: "tamanio", type: "number", required: true },
+      { key: "checksum", type: "text", required: true },
+      {
+        key: "estado_escaneo",
+        type: "select",
+        required: true,
+        options: ESTADO_ESCANEO,
+      },
+      { key: "documento_id", type: "relation" },
+      { key: "pago_id", type: "relation" },
+      { key: "conservar_hasta", type: "date" },
+      { key: "estado", type: "select", required: true, options: ESTADO },
+    ],
+  },
+  "permisos-documentos": {
+    slug: "permisos-documentos",
+    idKey: "permiso_documento_id",
+    columns: [
+      { key: "permiso_documento_id", kind: "number" },
+      { key: "documento_id", kind: "relation" },
+      { key: "persona_id", kind: "relation" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "otorgado_por", kind: "relation" },
+      { key: "vigente_desde", kind: "datetime" },
+      { key: "vigente_hasta", kind: "datetime" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "documento_id", type: "relation", required: true },
+      { key: "persona_id", type: "relation", required: true },
+      { key: "otorgado_por", type: "relation", required: true },
+      { key: "vigente_desde", type: "date", required: true },
+      { key: "vigente_hasta", type: "date" },
+    ],
+  },
+  tickets: {
+    slug: "tickets",
+    idKey: "ticket_id",
+    columns: [
+      { key: "ticket_id", kind: "number" },
+      { key: "titulo" },
+      { key: "categoria" },
+      { key: "prioridad" },
+      { key: "estado", kind: "badge" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "unidad_id", kind: "relation" },
+      { key: "solicitante_id", kind: "relation" },
+      { key: "responsable_id", kind: "relation" },
+      { key: "descripcion" },
+      { key: "fecha_creacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "unidad_id", type: "relation", required: true },
+      { key: "solicitante_id", type: "relation", required: true },
+      { key: "titulo", type: "text", required: true },
+      {
+        key: "categoria",
+        type: "select",
+        required: true,
+        options: CATEGORIA_TICKET,
+      },
+      {
+        key: "prioridad",
+        type: "select",
+        required: true,
+        options: PRIORIDAD_TICKET,
+      },
+      { key: "descripcion", type: "text", required: true },
+      { key: "responsable_id", type: "relation" },
+      {
+        key: "estado",
+        type: "select",
+        required: true,
+        options: ESTADO_TICKET,
+      },
+    ],
+  },
+  "tickets-eventos": {
+    slug: "tickets-eventos",
+    idKey: "ticket_evento_id",
+    columns: [
+      { key: "ticket_evento_id", kind: "number" },
+      { key: "ticket_id", kind: "relation" },
+      { key: "fecha_incidencia", kind: "datetime" },
+      { key: "usuario_id", kind: "relation" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "descripcion" },
+      { key: "fecha_creacion", kind: "datetime" },
+    ],
+    createFields: [
+      { key: "ticket_id", type: "relation", required: true },
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "usuario_id", type: "relation", required: true },
+      { key: "fecha_incidencia", type: "date", required: true },
+      { key: "descripcion", type: "text", required: true },
+    ],
+  },
+  "adjuntos-tickets": {
+    slug: "adjuntos-tickets",
+    idKey: "adjunto_ticket_id",
+    columns: [
+      { key: "adjunto_ticket_id", kind: "number" },
+      { key: "ticket_id", kind: "relation" },
+      { key: "adjunto_id", kind: "relation" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "fecha_creacion", kind: "datetime" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "ticket_id", type: "relation", required: true },
+      { key: "adjunto_id", type: "relation", required: true },
+    ],
+  },
 };
 
 export const ENTITY_SLUGS = Object.keys(ENTITIES);
@@ -971,7 +1648,9 @@ export type NavSection = {
     | "sectionCobranzas"
     | "sectionEstructura"
     | "sectionAcceso"
-    | "sectionOperacion";
+    | "sectionOperacion"
+    | "sectionAliquoAccess"
+    | "sectionDocumentosSoporte";
   slugs: string[];
 };
 
@@ -1015,5 +1694,32 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     labelKey: "sectionOperacion",
     slugs: ["importaciones", "errores-importacion"],
+  },
+  {
+    labelKey: "sectionAliquoAccess",
+    slugs: [
+      "visitantes",
+      "invitaciones",
+      "credenciales-qr",
+      "cupos-invitaciones",
+      "movimientos-cupos",
+      "puntos-acceso",
+      "dispositivos-acceso",
+      "guardias-puntos-acceso",
+      "sesiones-dispositivos",
+      "eventos-de-acceso",
+      "media-acceso",
+    ],
+  },
+  {
+    labelKey: "sectionDocumentosSoporte",
+    slugs: [
+      "documentos",
+      "adjuntos",
+      "permisos-documentos",
+      "tickets",
+      "tickets-eventos",
+      "adjuntos-tickets",
+    ],
   },
 ];

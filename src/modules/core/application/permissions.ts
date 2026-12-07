@@ -41,6 +41,25 @@ const ALL_SCREENS = [
   "asignaciones-pagos",
   "pagos-eventos",
   "creditos-unidades",
+  // ALIQUO Access (A01-A04, Documento Maestro v2.3 seccion 10.4).
+  "visitantes",
+  "invitaciones",
+  "credenciales-qr",
+  "cupos-invitaciones",
+  "movimientos-cupos",
+  "puntos-acceso",
+  "dispositivos-acceso",
+  "guardias-puntos-acceso",
+  "sesiones-dispositivos",
+  "eventos-de-acceso",
+  "media-acceso",
+  // Documentos y soporte (M08/M09, Documento Maestro v2.3 seccion 10.5).
+  "documentos",
+  "adjuntos",
+  "permisos-documentos",
+  "tickets",
+  "tickets-eventos",
+  "adjuntos-tickets",
 ] as const;
 
 /**
@@ -58,6 +77,17 @@ const COBRANZAS_SCREENS = [
   "asignaciones-pagos",
   "pagos-eventos",
   "creditos-unidades",
+] as const;
+
+/**
+ * Pantallas Access que el guardia opera en la garita (seccion 04: invitacion,
+ * unidad destino, validacion, entrada/salida y evidencia). El resto del
+ * dominio (visitantes, cupos, dispositivos) es del administrador.
+ */
+const GUARDIA_ACCESS_SCREENS = [
+  "puntos-acceso",
+  "sesiones-dispositivos",
+  "eventos-de-acceso",
 ] as const;
 
 /** Pantallas del dominio SaaS (M10): solo superadmin (seccion 04/05). */
@@ -87,8 +117,9 @@ const ENTITY_ACCESS: Record<RoleCode, readonly string[]> = {
   // Residentes: portal M06 pendiente; sus unidades no son pantallas CRUD.
   propietario: [],
   inquilino: [],
-  // Guardia: nunca datos financieros ni administracion (04, prohibicion explicita).
-  guardia: [],
+  // Guardia: garita y bitacora de Access (04); nunca datos financieros,
+  // cupos ni administracion (prohibicion explicita del perfil).
+  guardia: GUARDIA_ACCESS_SCREENS,
   desconocido: [],
 };
 
@@ -110,7 +141,14 @@ export function modulesForRole(role: RoleCode): ModuleDef[] {
   return MODULES.filter((module) => module.audience.includes(role));
 }
 
-/** Modulos del perfil con pantallas reales disponibles hoy. */
+/**
+ * Modulos del perfil con pantallas reales disponibles hoy: ademas de tener
+ * pantallas, el rol debe poder abrir al menos una de ellas.
+ */
 export function availableModules(role: RoleCode): ModuleDef[] {
-  return modulesForRole(role).filter((module) => module.screens.length > 0);
+  return modulesForRole(role).filter(
+    (module) =>
+      module.screens.length > 0 &&
+      module.screens.some((slug) => canAccessEntity(slug, role))
+  );
 }

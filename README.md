@@ -56,7 +56,7 @@ Un sistema confiable para las finanzas y la convivencia residencial que conecta 
 ## Experiencias de producto
 
 - **Landing y acceso:** Presentación visual con identidad de comunidad residencial, cambio de idioma ES/EN y acceso autenticado (`/login`).
-- **Dashboard del administrador (`/dashboard`):** Resumen de la plataforma, métricas rápidas y acceso organizado por secciones a las 12 entidades del dominio Plataforma Base (*Empresas, Comunidades, Unidades, Personas, Usuarios, Roles, Permisos, Roles–Permisos, Membresías, Relaciones de unidad, Importaciones y Errores de importación*).
+- **Dashboard del administrador (`/dashboard`):** Resumen de la plataforma, métricas rápidas y acceso organizado por secciones a las 46 entidades que publica la API: Plataforma Base (12), Suscripciones SaaS (7), Cobranzas (10), Estructura (4), Acceso y membresías (4), Operación (2), ALIQUO Access (11) y Documentos y soportes (6). Cada sección se filtra con la matriz de acceso por rol (§04).
 - **Portal del residente (extensión MVP):** Consulta de estado de cuenta, pago o reporte de comprobantes, descarga de recibos, seguimiento de solicitudes y avisos comunitarios.
 
 ---

@@ -94,27 +94,21 @@ una fila en `usuarios`. El orden real para el primer administrador es:
 3. Insertar `roles` + `membresias` (ver `docs/BACKEND_BUGS.md`, BUG-01b:
    la API no tiene endpoints para `roles` ni `membresias`).
 
-SQL de referencia para el primer admin (ajustar `comunidad_id`):
+Script incluido (idempotente, usa la propia API con tu token de sesión):
 
-```sql
--- 1) usuario (el id de Supabase Auth debe coincidir si se usa ese id;
---    el frontend identifica por email mientras no exista la relacion)
-INSERT INTO usuarios (email, nombres, apellidos, estado)
-VALUES ('admin@aliquo.test', 'Admin', 'Demo', 'activo');
-
--- 2) rol unico por nombre (VARCHAR(20) en el esquema)
-INSERT INTO roles (nombre, estado) VALUES ('Administrador', 'activo');
-
--- 3) membresia vigente (sin vigente_hasta = vigente abierta)
-INSERT INTO membresias (usuario_id, comunidad_id, rol_id, estado, vigente_desde)
-VALUES (
-  (SELECT usuario_id FROM usuarios WHERE email = 'admin@aliquo.test'),
-  1,
-  (SELECT rol_id FROM roles WHERE nombre = 'Administrador' ORDER BY rol_id LIMIT 1),
-  'activo',
-  now()::date
-);
+```bash
+node scripts/seed-admin.mjs
 ```
+
+Crea para `admin@aliquo.test` (reutiliza empresa y comunidad existentes):
+
+1. `personas` → 2. `usuarios` (mismo email que Supabase Auth) →
+3. `roles` (nombre `Administrador`, se normaliza al código §04) →
+4. `membresias` vigente (estado `activo`, sin `vigente_hasta`).
+
+Si el usuario ya existía solo asegura rol y membresía. Sin ese paso el
+login de Supabase funciona pero la app muestra "Usuario sin configurar"
+(la sesión no tiene fila en `usuarios` que cargar como perfil).
 
 Nombres de rol aceptados por el frontend (§04 del documento maestro):
 `Super Admin`, `Administrador`, `Tesorería`, `Directiva`, `Propietario`,
@@ -128,9 +122,9 @@ como `desconocido` y no da acceso a pantallas.
 | Fase | Módulos | Estado en el frontend |
 | ---- | ------- | --------------------- |
 | 0–1  | Plataforma, maestros, A01–A03 | Disponibles (CRUD M01–M06, auth, selector de comunidad, estados) |
-| 2    | Cobranzas P0 (M03/M04/M05), Access QR | **Pantallas "en preparación"**: el backend no expone esos endpoints aún |
-| 3–4  | Cuentas por cobrar, avisos, A04 | Pendiente de endpoints |
-| 5    | Pago, notificaciones | Pendiente de endpoints |
+| 2    | Cobranzas (M03/M04), ALIQUO Access (A01/A02), Documentos y soportes (M08/M09) | Disponibles: CRUD completo contra la API (los catálogos de tipos y estados se proponen en el frontend) |
+| 3–4  | Cartera / informes (M05), portal del residente (M06), bitácora (A03) | **Pantallas "en preparación"**: el backend aún no expone esos endpoints |
+| 5    | Recordatorios (M07), reservas (M11), Access avanzado (A04), integraciones (M12) | Pendiente de endpoints |
 
 Los módulos sin endpoint **no muestran datos de prueba**: el usuario ve un
 estado explícito de "módulo en preparación". Esto evita pantallas que
