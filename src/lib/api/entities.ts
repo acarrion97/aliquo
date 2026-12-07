@@ -151,6 +151,117 @@ export const RELATIONS: Partial<Record<FieldKey, RelationCfg>> = {
           : str(r.nombre_usuario)
         : str(r.email),
   },
+  // --- Cobranzas (Documento Maestro v2.3, seccion 10.3) ---
+  concepto_id: {
+    entity: "conceptos-cobro",
+    idKey: "concepto_id",
+    format: (r) =>
+      str(r.codigo)
+        ? str(r.nombre)
+          ? `${str(r.codigo)} · ${str(r.nombre)}`
+          : str(r.codigo)
+        : str(r.nombre),
+  },
+  tarifa_id: {
+    entity: "tarifas",
+    idKey: "tarifa_id",
+    format: (r) => str(r.nombre) || `#${str(r.tarifa_id)}`,
+  },
+  cuenta_receptora_id: {
+    entity: "cuentas-receptoras",
+    idKey: "cuenta_receptora_id",
+    format: (r) =>
+      str(r.banco)
+        ? str(r.numero_cuenta)
+          ? `${str(r.banco)} · ${str(r.numero_cuenta)}`
+          : str(r.banco)
+        : str(r.titular),
+  },
+  emision_periodo_id: {
+    entity: "emisiones-periodos",
+    idKey: "emision_periodo_id",
+    format: (r) =>
+      str(r.periodo)
+        ? `#${str(r.emision_periodo_id)} · ${str(r.periodo)}`
+        : `#${str(r.emision_periodo_id)}`,
+  },
+  cargo_id: {
+    entity: "cargos",
+    idKey: "cargo_id",
+    format: (r) =>
+      [`#${str(r.cargo_id)}`, str(r.estado)].filter(Boolean).join(" · ") ||
+      `#${str(r.cargo_id)}`,
+  },
+  pago_id: {
+    entity: "pagos",
+    idKey: "pago_id",
+    format: (r) =>
+      [`#${str(r.pago_id)}`, str(r.estado)].filter(Boolean).join(" · ") ||
+      `#${str(r.pago_id)}`,
+  },
+  credito_unidad_id: {
+    entity: "creditos-unidades",
+    idKey: "credito_unidad_id",
+    format: (r) =>
+      [`#${str(r.credito_unidad_id)}`, str(r.estado)]
+        .filter(Boolean)
+        .join(" · ") || `#${str(r.credito_unidad_id)}`,
+  },
+  reversa_de_id: {
+    entity: "pagos",
+    idKey: "pago_id",
+    format: (r) =>
+      [`#${str(r.pago_id)}`, str(r.estado)].filter(Boolean).join(" · ") ||
+      `#${str(r.pago_id)}`,
+  },
+  reportado_por: {
+    entity: "usuarios",
+    idKey: "usuario_id",
+    format: (r) =>
+      str(r.nombre_usuario)
+        ? str(r.email)
+          ? `${str(r.nombre_usuario)} (${str(r.email)})`
+          : str(r.nombre_usuario)
+        : str(r.email),
+  },
+  revisado_por: {
+    entity: "usuarios",
+    idKey: "usuario_id",
+    format: (r) =>
+      str(r.nombre_usuario)
+        ? str(r.email)
+          ? `${str(r.nombre_usuario)} (${str(r.email)})`
+          : str(r.nombre_usuario)
+        : str(r.email),
+  },
+  ejecutada_por: {
+    entity: "usuarios",
+    idKey: "usuario_id",
+    format: (r) =>
+      str(r.nombre_usuario)
+        ? str(r.email)
+          ? `${str(r.nombre_usuario)} (${str(r.email)})`
+          : str(r.nombre_usuario)
+        : str(r.email),
+  },
+  actor_id: {
+    entity: "usuarios",
+    idKey: "usuario_id",
+    format: (r) =>
+      str(r.nombre_usuario)
+        ? str(r.email)
+          ? `${str(r.nombre_usuario)} (${str(r.email)})`
+          : str(r.nombre_usuario)
+        : str(r.email),
+  },
+  responsable_persona_id: {
+    entity: "personas",
+    idKey: "persona_id",
+    format: (r) =>
+      [str(r.nombres), str(r.apellidos)].filter(Boolean).join(" ") ||
+      str(r.email) ||
+      str(r.numero_identificacion),
+  },
 };
 
 export type EntityCfg = {
@@ -167,6 +278,26 @@ const ESTADO_FACTURACION = ["pendiente", "vigente", "vencida", "suspendida"];
 const ESTADO_FACTURA = ["pendiente", "pagada", "vencida", "anulada"];
 const ESTADO_PAGO = ["pendiente", "confirmado", "rechazado"];
 const PERIODO_PAGO = ["mensual", "anual"];
+// Cobranzas (Documento Maestro v2.3, seccion 10.3). Los catalogos de tipos
+// y estados figuran como "pendientes" en el documento: se proponen aqui.
+const ESTADO_CARGO = ["pendiente", "parcial", "pagado", "vencido", "anulado"];
+const ESTADO_EMISION = ["pendiente", "completado", "error"];
+const ESTADO_AJUSTE = ["pendiente", "aprobado", "rechazado"];
+const ESTADO_PAGO_COBRANZA = [
+  "reportado",
+  "en_revision",
+  "rechazado",
+  "confirmado",
+  "revertido",
+];
+const ESTADO_ASIGNACION = ["aplicada", "revertida"];
+const ESTADO_CREDITO = ["activo", "agotado", "revertido"];
+const TIPO_CONCEPTO = ["alicuota", "cuota", "extraordinario", "mora", "servicio"];
+const TIPO_CARGO = ["ordinario", "extraordinario", "mora", "ajuste"];
+const TIPO_AJUSTE = ["descuento", "recargo", "anulacion", "correccion"];
+const METODO_PAGO = ["transferencia", "deposito", "efectivo", "cheque", "tarjeta"];
+const TIPO_CUENTA = ["corriente", "ahorro", "otro"];
+const FRECUENCIA = ["mensual", "bimestral", "trimestral", "semestral", "anual"];
 
 export const ENTITIES: Record<string, EntityCfg> = {
   empresas: {
@@ -579,6 +710,256 @@ export const ENTITIES: Record<string, EntityCfg> = {
       { key: "fecha_confirmacion", type: "date" },
     ],
   },
+  // --- Cobranzas (Documento Maestro v2.3, seccion 10.3) ---
+  "conceptos-cobro": {
+    slug: "conceptos-cobro",
+    idKey: "concepto_id",
+    columns: [
+      { key: "concepto_id", kind: "number" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "codigo" },
+      { key: "nombre" },
+      { key: "tipo" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_creacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "codigo", type: "text", required: true },
+      { key: "nombre", type: "text", required: true },
+      { key: "tipo", type: "select", required: true, options: TIPO_CONCEPTO },
+      { key: "estado", type: "select", required: true, options: ESTADO },
+    ],
+  },
+  tarifas: {
+    slug: "tarifas",
+    idKey: "tarifa_id",
+    columns: [
+      { key: "tarifa_id", kind: "number" },
+      { key: "nombre" },
+      { key: "monto", kind: "money" },
+      { key: "frecuencia" },
+      { key: "dia_vencimiento", kind: "number" },
+      { key: "concepto_id", kind: "relation" },
+      { key: "unidad_id", kind: "relation" },
+      { key: "vigencia_desde", kind: "date" },
+      { key: "vigencia_hasta", kind: "date" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_modificacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "nombre", type: "text", required: true },
+      { key: "monto", type: "number", required: true },
+      { key: "frecuencia", type: "select", required: true, options: FRECUENCIA },
+      { key: "dia_vencimiento", type: "number", required: true },
+      { key: "vigencia_desde", type: "date", required: true },
+      { key: "vigencia_hasta", type: "date" },
+      { key: "concepto_id", type: "relation", required: true },
+      { key: "unidad_id", type: "relation" },
+      { key: "estado", type: "select", required: true, options: ESTADO },
+    ],
+  },
+  "cuentas-receptoras": {
+    slug: "cuentas-receptoras",
+    idKey: "cuenta_receptora_id",
+    columns: [
+      { key: "cuenta_receptora_id", kind: "number" },
+      { key: "banco" },
+      { key: "tipo_cuenta" },
+      { key: "numero_cuenta" },
+      { key: "titular" },
+      { key: "identificacion_titular" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_modificacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "banco", type: "text", required: true },
+      { key: "tipo_cuenta", type: "select", required: true, options: TIPO_CUENTA },
+      { key: "numero_cuenta", type: "text", required: true },
+      { key: "titular", type: "text", required: true },
+      { key: "identificacion_titular", type: "text", required: true },
+      { key: "estado", type: "select", required: true, options: ESTADO },
+    ],
+  },
+  "emisiones-periodos": {
+    slug: "emisiones-periodos",
+    idKey: "emision_periodo_id",
+    columns: [
+      { key: "emision_periodo_id", kind: "number" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "periodo", kind: "date" },
+      { key: "cargos_generados", kind: "number" },
+      { key: "ejecutada_por", kind: "relation" },
+      { key: "fecha_ejecucion", kind: "datetime" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_modificacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "periodo", type: "date", required: true },
+      { key: "cargos_generados", type: "number", required: true },
+      { key: "ejecutada_por", type: "relation", required: true },
+      { key: "fecha_ejecucion", type: "date" },
+      { key: "estado", type: "select", required: true, options: ESTADO_EMISION },
+    ],
+  },
+  cargos: {
+    slug: "cargos",
+    idKey: "cargo_id",
+    columns: [
+      { key: "cargo_id", kind: "number" },
+      { key: "periodo", kind: "date" },
+      { key: "concepto_id", kind: "relation" },
+      { key: "unidad_id", kind: "relation" },
+      { key: "monto", kind: "money" },
+      { key: "fecha_vencimiento", kind: "date" },
+      { key: "tipo" },
+      { key: "fecha_emision", kind: "date" },
+      { key: "tarifa_id", kind: "relation" },
+      { key: "emision_periodo_id", kind: "relation" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_modificacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "concepto_id", type: "relation", required: true },
+      { key: "unidad_id", type: "relation", required: true },
+      { key: "tarifa_id", type: "relation" },
+      { key: "emision_periodo_id", type: "relation" },
+      { key: "periodo", type: "date", required: true },
+      { key: "fecha_emision", type: "date", required: true },
+      { key: "fecha_vencimiento", type: "date", required: true },
+      { key: "monto", type: "number", required: true },
+      { key: "tipo", type: "select", required: true, options: TIPO_CARGO },
+      { key: "responsable_persona_id", type: "relation" },
+      { key: "estado", type: "select", required: true, options: ESTADO_CARGO },
+    ],
+  },
+  "ajustes-de-cargos": {
+    slug: "ajustes-de-cargos",
+    idKey: "ajuste_cargo_id",
+    columns: [
+      { key: "ajuste_cargo_id", kind: "number" },
+      { key: "cargo_id", kind: "relation" },
+      { key: "tipo_ajuste" },
+      { key: "monto", kind: "money" },
+      { key: "razon" },
+      { key: "creado_por", kind: "relation" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_modificacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "cargo_id", type: "relation", required: true },
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "tipo_ajuste", type: "select", required: true, options: TIPO_AJUSTE },
+      { key: "monto", type: "number", required: true },
+      { key: "razon", type: "text", required: true },
+      { key: "creado_por", type: "relation", required: true },
+      { key: "estado", type: "select", required: true, options: ESTADO_AJUSTE },
+    ],
+  },
+  pagos: {
+    slug: "pagos",
+    idKey: "pago_id",
+    columns: [
+      { key: "pago_id", kind: "number" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "unidad_id", kind: "relation" },
+      { key: "monto", kind: "money" },
+      { key: "metodo_pago" },
+      { key: "fecha_pago", kind: "date" },
+      { key: "cuenta_receptora_id", kind: "relation" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_reporte", kind: "datetime" },
+      { key: "reportado_por", kind: "relation" },
+      { key: "fecha_confirmacion", kind: "datetime" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "unidad_id", type: "relation", required: true },
+      { key: "cuenta_receptora_id", type: "relation", required: true },
+      { key: "monto", type: "number", required: true },
+      { key: "metodo_pago", type: "select", required: true, options: METODO_PAGO },
+      { key: "referencia", type: "text" },
+      { key: "fecha_pago", type: "date" },
+      { key: "fecha_reporte", type: "date", required: true },
+      { key: "reportado_por", type: "relation", required: true },
+      { key: "estado", type: "select", required: true, options: ESTADO_PAGO_COBRANZA },
+      { key: "revisado_por", type: "relation" },
+      { key: "fecha_confirmacion", type: "date" },
+      { key: "motivo_rechazo", type: "text" },
+      { key: "reversa_de_id", type: "relation" },
+    ],
+  },
+  "creditos-unidades": {
+    slug: "creditos-unidades",
+    idKey: "credito_unidad_id",
+    columns: [
+      { key: "credito_unidad_id", kind: "number" },
+      { key: "unidad_id", kind: "relation" },
+      { key: "monto_original", kind: "money" },
+      { key: "saldo", kind: "money" },
+      { key: "pago_id", kind: "relation" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_modificacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "unidad_id", type: "relation", required: true },
+      { key: "pago_id", type: "relation", required: true },
+      { key: "monto_original", type: "number", required: true },
+      { key: "saldo", type: "number", required: true },
+      { key: "estado", type: "select", required: true, options: ESTADO_CREDITO },
+    ],
+  },
+  "asignaciones-pagos": {
+    slug: "asignaciones-pagos",
+    idKey: "asignacion_pago_id",
+    columns: [
+      { key: "asignacion_pago_id", kind: "number" },
+      { key: "pago_id", kind: "relation" },
+      { key: "cargo_id", kind: "relation" },
+      { key: "monto", kind: "money" },
+      { key: "credito_unidad_id", kind: "relation" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_modificacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "pago_id", type: "relation", required: true },
+      { key: "cargo_id", type: "relation", required: true },
+      { key: "monto", type: "number", required: true },
+      { key: "credito_unidad_id", type: "relation" },
+      { key: "estado", type: "select", required: true, options: ESTADO_ASIGNACION },
+    ],
+  },
+  "pagos-eventos": {
+    slug: "pagos-eventos",
+    idKey: "pago_evento_id",
+    columns: [
+      { key: "pago_evento_id", kind: "number" },
+      { key: "pago_id", kind: "relation" },
+      { key: "estado_anterior" },
+      { key: "estado_nuevo" },
+      { key: "actor_id", kind: "relation" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "motivo" },
+      { key: "fecha_creacion", kind: "datetime" },
+    ],
+    createFields: [
+      { key: "pago_id", type: "relation", required: true },
+      { key: "estado_anterior", type: "select", options: ESTADO_PAGO_COBRANZA },
+      { key: "estado_nuevo", type: "select", required: true, options: ESTADO_PAGO_COBRANZA },
+      { key: "actor_id", type: "relation", required: true },
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "motivo", type: "text" },
+    ],
+  },
 };
 
 export const ENTITY_SLUGS = Object.keys(ENTITIES);
@@ -587,6 +968,7 @@ export type NavSection = {
   labelKey:
     | "sectionPlataforma"
     | "sectionSuscripciones"
+    | "sectionCobranzas"
     | "sectionEstructura"
     | "sectionAcceso"
     | "sectionOperacion";
@@ -605,6 +987,21 @@ export const NAV_SECTIONS: NavSection[] = [
       "suscripciones-complementos",
       "facturas-suscripcion",
       "pagos-suscripcion",
+    ],
+  },
+  {
+    labelKey: "sectionCobranzas",
+    slugs: [
+      "conceptos-cobro",
+      "tarifas",
+      "cuentas-receptoras",
+      "emisiones-periodos",
+      "cargos",
+      "ajustes-de-cargos",
+      "pagos",
+      "asignaciones-pagos",
+      "pagos-eventos",
+      "creditos-unidades",
     ],
   },
   {

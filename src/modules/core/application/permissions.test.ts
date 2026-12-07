@@ -42,6 +42,9 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
       "planes-suscripcion", "caracteristicas", "caracteristicas-planes",
       "suscripciones", "suscripciones-complementos",
       "facturas-suscripcion", "pagos-suscripcion",
+      "conceptos-cobro", "tarifas", "cuentas-receptoras", "emisiones-periodos",
+      "cargos", "ajustes-de-cargos", "pagos", "asignaciones-pagos",
+      "pagos-eventos", "creditos-unidades",
     ];
     for (const slug of screens) {
       expect(canAccessEntity(slug, "guardia")).toBe(false);
@@ -49,20 +52,28 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
     expect(visibleSections("guardia")).toEqual([]);
   });
 
-  it("tesoreria y directiva no reciben pantallas CRUD hasta M03-M05", () => {
-    expect(visibleSections("tesoreria")).toEqual([]);
+  it("tesoreria recibe Cobranzas (M03/M04); directiva sigue sin CRUD hasta M05", () => {
+    const secciones = visibleSections("tesoreria");
+    expect(secciones.map((s) => s.labelKey)).toEqual(["sectionCobranzas"]);
+    expect(secciones[0].slugs).toHaveLength(10);
+    const ids = availableModules("tesoreria").map((m) => m.id);
+    expect(ids).toContain("M03");
+    expect(ids).toContain("M04");
+    expect(ids).not.toContain("M05");
     expect(visibleSections("directiva")).toEqual([]);
-    expect(availableModules("tesoreria")).toEqual([]);
+    expect(availableModules("directiva")).toEqual([]);
   });
 
   it("el superadmin accede a todo lo de plataforma, incluida empresas (M10)", () => {
     expect(canAccessEntity("empresas", "superadmin")).toBe(true);
     expect(canAccessEntity("comunidades", "superadmin")).toBe(true);
-    // Plataforma + Suscripciones SaaS + Estructura + Acceso + Operacion.
-    expect(visibleSections("superadmin").length).toBe(5);
+    // Plataforma + Suscripciones SaaS + Cobranzas + Estructura + Acceso + Operacion.
+    expect(visibleSections("superadmin").length).toBe(6);
     expect(canAccessEntity("suscripciones", "superadmin")).toBe(true);
     expect(canAccessEntity("planes-suscripcion", "superadmin")).toBe(true);
     expect(canAccessEntity("facturas-suscripcion", "superadmin")).toBe(true);
+    expect(canAccessEntity("cargos", "superadmin")).toBe(true);
+    expect(canAccessEntity("pagos", "superadmin")).toBe(true);
   });
 
   it("el administrador gestiona su comunidad pero NO el dominio SaaS (M10)", () => {
@@ -72,6 +83,10 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
     expect(canAccessEntity("suscripciones", "administrador")).toBe(false);
     expect(canAccessEntity("planes-suscripcion", "administrador")).toBe(false);
     expect(canAccessEntity("pagos-suscripcion", "administrador")).toBe(false);
+    // Cobranzas (M03/M04) si es de su comunidad.
+    expect(canAccessEntity("cargos", "administrador")).toBe(true);
+    expect(canAccessEntity("pagos", "administrador")).toBe(true);
+    expect(canAccessEntity("conceptos-cobro", "administrador")).toBe(true);
   });
 
   it("un rol desconocido no ve nada", () => {
@@ -79,15 +94,24 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
     expect(canAccessEntity("comunidades", "desconocido")).toBe(false);
   });
 
-  it("los modulos P0 pendientes no aparecen como disponibles", () => {
-    // M03/M04/M05 no tienen endpoints: ningun rol los ve "disponibles".
+  it("los modulos pendientes no aparecen como disponibles", () => {
+    // M05, A01 y A02 siguen sin endpoints: ningun rol los ve "disponibles".
     for (const role of ["administrador", "tesoreria", "directiva", "guardia"] as RoleCode[]) {
       const ids = availableModules(role).map((m) => m.id);
-      expect(ids).not.toContain("M03");
-      expect(ids).not.toContain("M04");
       expect(ids).not.toContain("M05");
       expect(ids).not.toContain("A01");
       expect(ids).not.toContain("A02");
+    }
+    // M03/M04 (Cobranzas) ya tienen pantallas para sus perfiles.
+    for (const role of ["administrador", "tesoreria"] as RoleCode[]) {
+      const ids = availableModules(role).map((m) => m.id);
+      expect(ids).toContain("M03");
+      expect(ids).toContain("M04");
+    }
+    for (const role of ["directiva", "guardia"] as RoleCode[]) {
+      const ids = availableModules(role).map((m) => m.id);
+      expect(ids).not.toContain("M03");
+      expect(ids).not.toContain("M04");
     }
   });
 

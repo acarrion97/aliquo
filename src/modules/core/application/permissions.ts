@@ -30,6 +30,34 @@ const ALL_SCREENS = [
   "suscripciones-complementos",
   "facturas-suscripcion",
   "pagos-suscripcion",
+  // Cobranzas (M03/M04, Documento Maestro v2.3 seccion 10.3).
+  "conceptos-cobro",
+  "tarifas",
+  "cuentas-receptoras",
+  "emisiones-periodos",
+  "cargos",
+  "ajustes-de-cargos",
+  "pagos",
+  "asignaciones-pagos",
+  "pagos-eventos",
+  "creditos-unidades",
+] as const;
+
+/**
+ * Pantallas del dominio Cobranzas (M03/M04): administrador y tesoreria
+ * (seccion 04: cobros, conciliacion y cartera del perfil tesoreria).
+ */
+const COBRANZAS_SCREENS = [
+  "conceptos-cobro",
+  "tarifas",
+  "cuentas-receptoras",
+  "emisiones-periodos",
+  "cargos",
+  "ajustes-de-cargos",
+  "pagos",
+  "asignaciones-pagos",
+  "pagos-eventos",
+  "creditos-unidades",
 ] as const;
 
 /** Pantallas del dominio SaaS (M10): solo superadmin (seccion 04/05). */
@@ -51,8 +79,9 @@ const ENTITY_ACCESS: Record<RoleCode, readonly string[]> = {
   administrador: ALL_SCREENS.filter(
     (slug) => !SAAS_SCREENS.includes(slug as (typeof SAAS_SCREENS)[number])
   ),
-  // Tesoreria: cobros, conciliacion y cartera (04) -> pantallas M03-M05 pendientes.
-  tesoreria: [],
+  // Tesoreria: cobros, conciliacion y cartera (04) -> M03/M04 (Cobranzas).
+  // Los informes de cartera (M05) siguen pendientes de endpoints.
+  tesoreria: COBRANZAS_SCREENS,
   // Directiva: indicadores e informes; solo lectura (04) -> M05 pendiente.
   directiva: [],
   // Residentes: portal M06 pendiente; sus unidades no son pantallas CRUD.

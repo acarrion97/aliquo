@@ -36,6 +36,20 @@ type SelectOption = { value: string; label: string };
 
 const PAGE_SIZE = 25;
 
+/**
+ * Campos de Cobranzas (Documento Maestro v2.3, 10.3) cuya lista de opciones
+ * se restringe a la comunidad elegida en el formulario.
+ */
+const COBRANZA_COMMUNITY_FIELDS: FieldKey[] = [
+  "concepto_id",
+  "tarifa_id",
+  "cuenta_receptora_id",
+  "emision_periodo_id",
+  "cargo_id",
+  "pago_id",
+  "credito_unidad_id",
+];
+
 function str(value: unknown): string {
   return typeof value === "string"
     ? value
@@ -194,6 +208,18 @@ export function ResourceView({ slug }: { slug: string }) {
     control: form.control,
     name: "suscripcion_id",
   });
+  const watchedCargo = useWatch({ control: form.control, name: "cargo_id" });
+  const watchedPagoRel = useWatch({ control: form.control, name: "pago_id" });
+  const watchedConcepto = useWatch({ control: form.control, name: "concepto_id" });
+  const watchedTarifa = useWatch({ control: form.control, name: "tarifa_id" });
+  const watchedCuenta = useWatch({
+    control: form.control,
+    name: "cuenta_receptora_id",
+  });
+  const watchedEmision = useWatch({
+    control: form.control,
+    name: "emision_periodo_id",
+  });
   const relations = dataQuery.data?.relations;
 
   /* Relaciones cruzadas: al cambiar el padre se limpia el hijo; al elegir el
@@ -264,6 +290,42 @@ export function ResourceView({ slug }: { slug: string }) {
     }
   }, [watchedSuscripcion, formOpen, relations, form]);
 
+  /* Cobranzas: al elegir un registro relacionado (cargo, pago, concepto,
+     tarifa, cuenta receptora o emision) se autocompleta su comunidad. */
+  useEffect(() => {
+    if (!formOpen || form.getValues("comunidad_id")) return;
+    const picks: Array<[FieldKey, unknown]> = [
+      ["cargo_id", watchedCargo],
+      ["pago_id", watchedPagoRel],
+      ["concepto_id", watchedConcepto],
+      ["tarifa_id", watchedTarifa],
+      ["cuenta_receptora_id", watchedCuenta],
+      ["emision_periodo_id", watchedEmision],
+    ];
+    for (const [key, value] of picks) {
+      if (!value) continue;
+      const rel = RELATIONS[key];
+      if (!rel) continue;
+      const row = (relations?.[rel.entity] ?? []).find(
+        (item) => String(item[rel.idKey]) === String(value)
+      );
+      if (row?.comunidad_id != null) {
+        form.setValue("comunidad_id", String(row.comunidad_id));
+        return;
+      }
+    }
+  }, [
+    formOpen,
+    watchedCargo,
+    watchedPagoRel,
+    watchedConcepto,
+    watchedTarifa,
+    watchedCuenta,
+    watchedEmision,
+    relations,
+    form,
+  ]);
+
   function getRelationOptions(fieldKey: FieldKey): SelectOption[] {
     const rel = RELATIONS[fieldKey];
     if (!rel) return [];
@@ -298,6 +360,17 @@ export function ResourceView({ slug }: { slug: string }) {
     if (fieldKey === "suscripcion_id" && values.comunidad_id) {
       const comunidadId = String(values.comunidad_id);
       list = list.filter((s) => String(s.comunidad_id ?? "") === comunidadId);
+    }
+    // Cobranzas: conceptos, tarifas, cuentas, emisiones, creditos, cargos y
+    // pagos pertenecen a una comunidad concreta.
+    if (
+      values.comunidad_id &&
+      COBRANZA_COMMUNITY_FIELDS.includes(fieldKey)
+    ) {
+      const comunidadId = String(values.comunidad_id);
+      list = list.filter(
+        (item) => String(item.comunidad_id ?? "") === comunidadId
+      );
     }
 
     return list

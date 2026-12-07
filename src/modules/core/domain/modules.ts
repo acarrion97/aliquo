@@ -35,7 +35,7 @@ export const MODULES: ModuleDef[] = [
     summary: "Alta, configuración, cuentas receptoras y políticas.",
     priority: "P0",
     audience: ["superadmin", "administrador"],
-    screens: ["comunidades"],
+    screens: ["comunidades", "cuentas-receptoras"],
   },
   {
     id: "M02",
@@ -51,7 +51,13 @@ export const MODULES: ModuleDef[] = [
     summary: "Cargos recurrentes idempotentes, vencimientos y ajustes.",
     priority: "P0",
     audience: ["administrador", "tesoreria"],
-    screens: [],
+    screens: [
+      "conceptos-cobro",
+      "tarifas",
+      "emisiones-periodos",
+      "cargos",
+      "ajustes-de-cargos",
+    ],
   },
   {
     id: "M04",
@@ -59,7 +65,12 @@ export const MODULES: ModuleDef[] = [
     summary: "Carga, aprobación, rechazo, abonos y reversión.",
     priority: "P0",
     audience: ["administrador", "tesoreria"],
-    screens: [],
+    screens: [
+      "pagos",
+      "asignaciones-pagos",
+      "pagos-eventos",
+      "creditos-unidades",
+    ],
   },
   {
     id: "M05",

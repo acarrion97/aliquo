@@ -233,3 +233,148 @@ export interface PagoSuscripcion {
   confirmado_por: number | null;
   fecha_confirmacion: string | null;
 }
+
+/* --- Cobranzas (Documento Maestro v2.3, seccion 10.3) --- */
+
+export interface ConceptoCobro {
+  concepto_id: number;
+  comunidad_id: number;
+  codigo: string;
+  nombre: string;
+  tipo: string;
+  estado: Estado;
+  fecha_creacion: string;
+}
+
+export interface Tarifa {
+  tarifa_id: number;
+  nombre: string;
+  monto: number;
+  frecuencia: string;
+  dia_vencimiento: number;
+  comunidad_id: number;
+  vigencia_desde: string;
+  vigencia_hasta: string | null;
+  estado: Estado;
+  fecha_creacion: string;
+  fecha_modificacion: string;
+  concepto_id: number;
+  unidad_id: number | null;
+}
+
+export interface CuentaReceptora {
+  cuenta_receptora_id: number;
+  banco: string;
+  tipo_cuenta: string;
+  numero_cuenta: string;
+  titular: string;
+  identificacion_titular: string;
+  comunidad_id: number;
+  estado: Estado;
+  fecha_creacion: string;
+  fecha_modificacion: string;
+}
+
+export interface EmisionPeriodo {
+  emision_periodo_id: number;
+  comunidad_id: number;
+  periodo: string;
+  cargos_generados: number;
+  ejecutada_por: number;
+  fecha_ejecucion: string | null;
+  estado: Estado;
+  fecha_creacion: string;
+  fecha_modificacion: string;
+}
+
+export interface Cargo {
+  cargo_id: number;
+  periodo: string;
+  monto: number;
+  fecha_vencimiento: string;
+  tarifa_id: number | null;
+  unidad_id: number;
+  tipo: string;
+  fecha_emision: string;
+  comunidad_id: number;
+  emision_periodo_id: number | null;
+  estado: Estado;
+  fecha_creacion: string;
+  fecha_modificacion: string;
+  clave_idempotencia: string;
+  responsable_persona_id: number | null;
+  concepto_id: number;
+}
+
+export interface AjusteCargo {
+  ajuste_cargo_id: number;
+  tipo_ajuste: string;
+  monto: number;
+  razon: string;
+  cargo_id: number;
+  creado_por: number;
+  comunidad_id: number;
+  estado: Estado;
+  fecha_creacion: string;
+  fecha_modificacion: string;
+}
+
+export interface Pago {
+  pago_id: number;
+  monto: number;
+  metodo_pago: string;
+  referencia: string | null;
+  fecha_confirmacion: string | null;
+  comunidad_id: number;
+  unidad_id: number;
+  reportado_por: number;
+  revisado_por: number | null;
+  fecha_reporte: string;
+  fecha_revision: string | null;
+  cuenta_receptora_id: number;
+  clave_idempotencia: string;
+  estado: Estado;
+  motivo_rechazo: string | null;
+  fecha_creacion: string;
+  fecha_modificacion: string;
+  fecha_pago: string | null;
+  reversa_de_id: number | null;
+}
+
+export interface CreditoUnidad {
+  credito_unidad_id: number;
+  unidad_id: number;
+  monto_original: number;
+  saldo: number;
+  comunidad_id: number;
+  pago_id: number;
+  estado: Estado;
+  fecha_creacion: string;
+  fecha_modificacion: string;
+  clave_idempotencia: string;
+}
+
+export interface AsignacionPago {
+  asignacion_pago_id: number;
+  monto: number;
+  pago_id: number;
+  cargo_id: number;
+  credito_unidad_id: number | null;
+  comunidad_id: number;
+  estado: Estado;
+  fecha_creacion: string;
+  fecha_modificacion: string;
+  reversa_de_id: number | null;
+  clave_idempotencia: string;
+}
+
+export interface PagoEvento {
+  pago_evento_id: number;
+  pago_id: number;
+  estado_anterior: string | null;
+  estado_nuevo: string;
+  actor_id: number;
+  motivo: string | null;
+  comunidad_id: number;
+  fecha_creacion: string;
+}
