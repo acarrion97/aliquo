@@ -56,7 +56,7 @@ Un sistema confiable para las finanzas y la convivencia residencial que conecta 
 ## Experiencias de producto
 
 - **Landing y acceso:** Presentación visual con identidad de comunidad residencial, cambio de idioma ES/EN y acceso autenticado (`/login`).
-- **Dashboard del administrador (`/dashboard`):** Resumen de la plataforma, métricas rápidas y acceso organizado por secciones a las 46 entidades que publica la API: Plataforma Base (12), Suscripciones SaaS (7), Cobranzas (10), Estructura (4), Acceso y membresías (4), Operación (2), ALIQUO Access (11) y Documentos y soportes (6). Cada sección se filtra con la matriz de acceso por rol (§04).
+- **Dashboard del administrador (`/dashboard`):** Resumen de la plataforma, métricas rápidas y acceso organizado por secciones a las 51 entidades que publica la API: Plataforma Base (12), Suscripciones SaaS (7), Cobranzas (10), Estructura (4), Acceso y membresías (4), Operación (2), ALIQUO Access (11), Documentos y soportes (6), Auditoría (1) y Comunicaciones (4). Cada sección se filtra con la matriz de acceso por rol (§04).
 - **Portal del residente (extensión MVP):** Consulta de estado de cuenta, pago o reporte de comprobantes, descarga de recibos, seguimiento de solicitudes y avisos comunitarios.
 
 ---
@@ -88,10 +88,13 @@ Copia `.env.example` a `.env.local` y completa los valores:
 
 - `NEXT_PUBLIC_SUPABASE_URL` — gateway de Supabase Auth (Kong, p. ej. `http://localhost:54326`)
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — clave anónima pública firmada con el `JWT_SECRET` del stack
+- `NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET` — bucket privado para documentos (por defecto `adjuntos`); configurar sus políticas de Storage para usuarios autenticados
 - `NEXT_PUBLIC_API_URL` — URL base de la API (p. ej. `http://localhost:8080`)
 
 En producción solo se sustituyen credenciales: el código no cambia.
 Si faltan, `/login` muestra un estado de error de configuración.
+Los archivos se cargan al bucket privado al guardar un registro de `adjuntos`;
+los formularios que referencian `adjunto_id` seleccionan adjuntos ya registrados.
 
 ---
 

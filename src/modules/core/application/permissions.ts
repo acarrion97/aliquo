@@ -60,6 +60,16 @@ const ALL_SCREENS = [
   "tickets",
   "tickets-eventos",
   "adjuntos-tickets",
+  // Comunicaciones y auditoria (A03, Documento Maestro v2.3 seccion 10.6).
+  // Bitacora transversal: la abre el administrador de la comunidad y el
+  // superadmin; tesoreria, directiva y guardia quedan fuera (seccion 04).
+  "auditorias-eventos",
+  // Comunicaciones (M07, Documento Maestro v2.3 seccion 10.6): plantillas,
+  // mensajes, entregas y consentimientos por canal.
+  "plantillas-notificacion",
+  "notificaciones",
+  "deliveries-notificaciones",
+  "consentimientos-notificaciones",
 ] as const;
 
 /**
@@ -102,6 +112,18 @@ const SAAS_SCREENS = [
   "pagos-suscripcion",
 ] as const;
 
+/**
+ * Pantallas del dominio Comunicaciones (M07): administrador y tesoreria
+ * (seccion 04/05: recordatorios y avisos asociados a la cartera). La
+ * bitacora de auditoria (A03) NO entra aqui: es de administrador.
+ */
+const COMUNICACIONES_SCREENS = [
+  "plantillas-notificacion",
+  "notificaciones",
+  "deliveries-notificaciones",
+  "consentimientos-notificaciones",
+] as const;
+
 const ENTITY_ACCESS: Record<RoleCode, readonly string[]> = {
   // Superadmin: gestion de clientes SaaS y salud de modulos (04).
   superadmin: ALL_SCREENS,
@@ -109,9 +131,10 @@ const ENTITY_ACCESS: Record<RoleCode, readonly string[]> = {
   administrador: ALL_SCREENS.filter(
     (slug) => !SAAS_SCREENS.includes(slug as (typeof SAAS_SCREENS)[number])
   ),
-  // Tesoreria: cobros, conciliacion y cartera (04) -> M03/M04 (Cobranzas).
+  // Tesoreria: cobros, conciliacion y cartera (04) -> M03/M04 (Cobranzas)
+  // y recordatorios de la misma cartera -> M07 (Comunicaciones).
   // Los informes de cartera (M05) siguen pendientes de endpoints.
-  tesoreria: COBRANZAS_SCREENS,
+  tesoreria: [...COBRANZAS_SCREENS, ...COMUNICACIONES_SCREENS],
   // Directiva: indicadores e informes; solo lectura (04) -> M05 pendiente.
   directiva: [],
   // Residentes: portal M06 pendiente; sus unidades no son pantallas CRUD.

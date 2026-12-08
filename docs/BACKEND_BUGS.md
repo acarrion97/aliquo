@@ -18,7 +18,7 @@
 >   deja las rutas abiertas (comportamiento documentado en `auth.go`).
 > - **BUG-01b — resuelto a medias:** `roles`, `permisos`,
 >   `roles-permisos` y `membresias` ya son entidades registradas en
->   `handlers.go` (46 en total). Sigue sin existir un `GET /api/v1/me` que
+>   `handlers.go` (51 en total). Sigue sin existir un `GET /api/v1/me` que
 >   devuelva `{usuario, membresias, permisos}` de una sola vez.
 >
 > El resto de hallazgos (BUG-02 a BUG-07) sigue vigente.

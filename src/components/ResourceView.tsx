@@ -18,6 +18,8 @@ import {
 import { DataTable, type Column } from "@/shared/ui/DataTable";
 import { Dialog } from "@/shared/ui/Dialog";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { Drawer } from "@/shared/ui/Drawer";
+import { Tabs, type TabItem } from "@/shared/ui/Tabs";
 import { SearchInput } from "@/shared/ui/SearchInput";
 import { Button } from "@/shared/ui/Button";
 import { Input } from "@/shared/ui/Input";
@@ -29,6 +31,11 @@ import { ScreenState } from "@/shared/ui/ScreenState";
 import { Pagination } from "@/shared/ui/Pagination";
 import { useToast } from "@/shared/ui/Toast";
 import { formatDate, formatMoney } from "@/shared/utils/format";
+import { AdjuntoField, type ExtractedFileMeta } from "@/components/AdjuntoField";
+import {
+  removeDocumentFile,
+  uploadDocumentFile,
+} from "@/infrastructure/storage/document-storage";
 
 type Row = Record<string, unknown>;
 type FormValues = Record<string, string | boolean>;
@@ -84,6 +91,14 @@ function buildSchema(cfg: EntityCfg, t: Dict): z.ZodObject<Record<string, z.ZodT
       }
       if (field.type === "number" && !Number.isFinite(Number(value))) {
         ctx.addIssue({ code: "custom", message: t.validation.number });
+        return;
+      }
+      if (field.type === "json") {
+        try {
+          JSON.parse(value);
+        } catch {
+          ctx.addIssue({ code: "custom", message: t.validation.json });
+        }
       }
     });
   }
@@ -91,9 +106,21 @@ function buildSchema(cfg: EntityCfg, t: Dict): z.ZodObject<Record<string, z.ZodT
   return z.object(shape);
 }
 
-export function ResourceView({ slug }: { slug: string }) {
+type ParentFilter = {
+  key: FieldKey;
+  value: unknown;
+  comunidadId?: unknown;
+};
+
+export function ResourceView({
+  slug,
+  parentFilter,
+}: {
+  slug: string;
+  parentFilter?: ParentFilter;
+}) {
   const cfg = ENTITIES[slug];
-  const { session } = useAuth();
+  const { session, can } = useAuth();
   const { t, lang } = useLocale();
   const { push } = useToast();
   const token = session?.access_token ?? null;
@@ -102,8 +129,22 @@ export function ResourceView({ slug }: { slug: string }) {
   const [queryText, setQueryText] = useState("");
   const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
+  const [createFormKey, setCreateFormKey] = useState(0);
+  const [selectedDocumentFile, setSelectedDocumentFile] = useState<File | null>(
+    null
+  );
   const [deletingRow, setDeletingRow] = useState<Row | null>(null);
+  const [detailRow, setDetailRow] = useState<Row | null>(null);
+  const [activeDetailTab, setActiveDetailTab] = useState<string>("");
   const [formError, setFormError] = useState<string | null>(null);
+
+  const visibleDetailTabs = useMemo(
+    () =>
+      parentFilter
+        ? []
+        : (cfg.detailTabs ?? []).filter((tab) => can(tab.slug)),
+    [cfg.detailTabs, can, parentFilter]
+  );
 
   const entityLabel =
     t.entities[cfg.slug as keyof typeof t.entities] ?? cfg.slug;
@@ -118,7 +159,7 @@ export function ResourceView({ slug }: { slug: string }) {
       }
     }
     for (const field of cfg.createFields) {
-      if (field.type === "relation") {
+      if (field.type === "relation" || field.type === "adjunto") {
         const rel = RELATIONS[field.key];
         if (rel) slugs.add(rel.entity);
       }
@@ -171,7 +212,11 @@ export function ResourceView({ slug }: { slug: string }) {
 
   /* ---------- busqueda y paginacion (cliente; el API no pagina aun) ---------- */
   const filtered = useMemo(() => {
-    const rows = dataQuery.data?.rows ?? [];
+    let rows = dataQuery.data?.rows ?? [];
+    if (parentFilter) {
+      const target = String(parentFilter.value ?? "");
+      rows = rows.filter((row) => String(row[parentFilter.key] ?? "") === target);
+    }
     const q = queryText.trim().toLowerCase();
     if (!q) return rows;
     return rows.filter((row) =>
@@ -181,7 +226,7 @@ export function ResourceView({ slug }: { slug: string }) {
         return label ? label.toLowerCase().includes(q) : false;
       })
     );
-  }, [dataQuery.data, queryText, relationLabels]);
+  }, [dataQuery.data, parentFilter, queryText, relationLabels]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
@@ -196,6 +241,7 @@ export function ResourceView({ slug }: { slug: string }) {
     resolver: zodResolver(schema) as unknown as Resolver<FormValues>,
     defaultValues: {},
   });
+  const watchedFormValues = useWatch({ control: form.control });
 
   const watchedEmpresa = useWatch({ control: form.control, name: "empresa_id" });
   const watchedComunidad = useWatch({
@@ -372,6 +418,12 @@ export function ResourceView({ slug }: { slug: string }) {
         (item) => String(item.comunidad_id ?? "") === comunidadId
       );
     }
+    if (fieldKey === "adjunto_id") {
+      const comunidadId = String(values.comunidad_id ?? "");
+      list = comunidadId
+        ? list.filter((item) => String(item.comunidad_id ?? "") === comunidadId)
+        : [];
+    }
 
     return list
       .filter((item) => item[rel.idKey] != null)
@@ -382,17 +434,52 @@ export function ResourceView({ slug }: { slug: string }) {
   }
 
   const createMutation = useMutation({
-    mutationFn: (body: Row) => api.create(slug, body, token),
+    mutationFn: async (body: Row) => {
+      let uploadedPath: string | null = null;
+      if (slug === "adjuntos") {
+        if (!selectedDocumentFile) {
+          throw new Error(t.adjunto.selectFileFirst);
+        }
+        uploadedPath = String(body.storage_path ?? "");
+        await uploadDocumentFile(
+          uploadedPath,
+          selectedDocumentFile,
+          String(body.mime_type ?? "application/octet-stream")
+        );
+      }
+
+      try {
+        return await api.create(slug, body, token);
+      } catch (error) {
+        if (uploadedPath) {
+          try {
+            await removeDocumentFile(uploadedPath);
+          } catch (cleanupError) {
+            const originalMessage =
+              error instanceof Error ? error.message : t.common.error;
+            const cleanupMessage =
+              cleanupError instanceof Error
+                ? cleanupError.message
+                : t.common.error;
+            throw new Error(
+              `${originalMessage} — ${t.adjunto.cleanupError}: ${cleanupMessage}`
+            );
+          }
+        }
+        throw error;
+      }
+    },
     onSuccess: () => {
       push("success", t.resource.created);
       setFormOpen(false);
       setFormError(null);
+      setSelectedDocumentFile(null);
       form.reset();
       void queryClient.invalidateQueries({ queryKey: ["entity", slug] });
     },
     onError: (error) => {
       setFormError(
-        error instanceof ApiError ? error.message : t.common.error
+        error instanceof Error ? error.message : t.common.error
       );
     },
   });
@@ -415,8 +502,19 @@ export function ResourceView({ slug }: { slug: string }) {
     for (const field of cfg.createFields) {
       initial[field.key] = field.type === "boolean" ? false : "";
     }
+    if (parentFilter) {
+      initial[parentFilter.key] = String(parentFilter.value ?? "");
+      if (
+        parentFilter.comunidadId != null &&
+        cfg.createFields.some((f) => f.key === "comunidad_id")
+      ) {
+        initial.comunidad_id = String(parentFilter.comunidadId);
+      }
+    }
     form.reset(initial);
     setFormError(null);
+    setSelectedDocumentFile(null);
+    setCreateFormKey((key) => key + 1);
     setFormOpen(true);
   }
 
@@ -429,10 +527,17 @@ export function ResourceView({ slug }: { slug: string }) {
         continue;
       }
       if (value === "" || value === undefined || value === null) continue;
-      body[field.key] =
-        field.type === "number" || field.type === "relation"
-          ? Number(value)
-          : value;
+      if (
+        field.type === "number" ||
+        field.type === "relation" ||
+        field.type === "adjunto"
+      ) {
+        body[field.key] = Number(value);
+      } else if (field.type === "json" && typeof value === "string") {
+        body[field.key] = JSON.parse(value);
+      } else {
+        body[field.key] = value;
+      }
     }
     createMutation.mutate(body);
   }
@@ -453,8 +558,10 @@ export function ResourceView({ slug }: { slug: string }) {
         return formatMoney(Number(value), lang);
       case "relation":
         return relationLabels[col.key]?.get(String(value)) ?? String(value);
+      case "json":
+        return typeof value === "string" ? value : JSON.stringify(value);
       default:
-        return String(value);
+        return typeof value === "object" ? JSON.stringify(value) : String(value);
     }
   }
 
@@ -467,13 +574,41 @@ export function ResourceView({ slug }: { slug: string }) {
   const queryError = dataQuery.error;
   const offline = queryError instanceof ApiError && queryError.isNetwork;
 
+  const canDelete = !cfg.immutable && !cfg.readOnly;
+  const hasActions = canDelete || visibleDetailTabs.length > 0;
+
+  const detailTabsItems: TabItem[] = detailRow
+    ? visibleDetailTabs.map((tab) => ({
+        id: tab.slug,
+        label:
+          t.entities[tab.slug as keyof typeof t.entities] ?? tab.slug,
+        content: (
+          <ResourceView
+            key={tab.slug + "-" + String(detailRow[cfg.idKey])}
+            slug={tab.slug}
+            parentFilter={{
+              key: tab.foreignKey,
+              value: detailRow[cfg.idKey],
+              comunidadId: detailRow.comunidad_id,
+            }}
+          />
+        ),
+      }))
+    : [];
+
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-display font-extrabold text-brand-900">
-            {entityLabel}
-          </h1>
+          {parentFilter ? (
+            <h3 className="text-body font-bold text-brand-900">
+              {entityLabel}
+            </h3>
+          ) : (
+            <h1 className="text-display font-extrabold text-brand-900">
+              {entityLabel}
+            </h1>
+          )}
           <p className="mt-1 text-label text-slate-brand">
             {(filtered.length ?? 0) + " " + t.dashboard.records}
           </p>
@@ -490,7 +625,9 @@ export function ResourceView({ slug }: { slug: string }) {
               }}
             />
           </div>
-          <Button onClick={openCreate}>+ {t.resource.newRecord}</Button>
+          {!cfg.readOnly && (
+            <Button onClick={openCreate}>+ {t.resource.newRecord}</Button>
+          )}
         </div>
       </header>
 
@@ -517,15 +654,35 @@ export function ResourceView({ slug }: { slug: string }) {
             emptyMessage={t.common.empty}
             caption={entityLabel}
             actionsLabel={t.resource.actions}
-            actions={(row) => (
-              <button
-                type="button"
-                onClick={() => setDeletingRow(row)}
-                className="rounded-button px-3 py-1.5 text-caption font-semibold text-red-600 transition hover:bg-red-50"
-              >
-                {t.common.delete}
-              </button>
-            )}
+            actions={
+              !hasActions
+                ? undefined
+                : (row) => (
+                    <div className="flex items-center justify-end gap-1">
+                      {visibleDetailTabs.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDetailRow(row);
+                            setActiveDetailTab(visibleDetailTabs[0].slug);
+                          }}
+                          className="rounded-button px-3 py-1.5 text-caption font-semibold text-brand-700 transition hover:bg-brand-50"
+                        >
+                          {t.resource.detail}
+                        </button>
+                      )}
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => setDeletingRow(row)}
+                          className="rounded-button px-3 py-1.5 text-caption font-semibold text-red-600 transition hover:bg-red-50"
+                        >
+                          {t.common.delete}
+                        </button>
+                      )}
+                    </div>
+                  )
+            }
           />
           <Pagination
             page={currentPage}
@@ -579,6 +736,55 @@ export function ResourceView({ slug }: { slug: string }) {
               | undefined;
             const label = t.fields[field.key];
 
+            if (field.autoFromFile) {
+              if (field.key !== "storage_path") return null;
+
+              const extracted: Partial<ExtractedFileMeta> = {};
+              if (typeof watchedFormValues.storage_path === "string") {
+                extracted.storage_path = watchedFormValues.storage_path;
+              }
+              if (typeof watchedFormValues.mime_type === "string") {
+                extracted.mime_type = watchedFormValues.mime_type;
+              }
+              if (
+                typeof watchedFormValues.tamanio === "string" &&
+                watchedFormValues.tamanio !== ""
+              ) {
+                extracted.tamanio = Number(watchedFormValues.tamanio);
+              }
+              if (typeof watchedFormValues.checksum === "string") {
+                extracted.checksum = watchedFormValues.checksum;
+              }
+
+              return (
+                <AdjuntoField
+                  key={"file-metadata-" + createFormKey}
+                  mode="metadata"
+                  comunidadId={
+                    typeof watchedFormValues.comunidad_id === "string"
+                      ? watchedFormValues.comunidad_id
+                      : undefined
+                  }
+                  extracted={extracted}
+                  error={error}
+                  onFileSelected={setSelectedDocumentFile}
+                  onExtracted={(meta) => {
+                    for (const key of [
+                      "storage_path",
+                      "mime_type",
+                      "tamanio",
+                      "checksum",
+                    ] as const) {
+                      form.setValue(key, meta ? String(meta[key]) : "", {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      });
+                    }
+                  }}
+                />
+              );
+            }
+
             if (field.type === "boolean") {
               return (
                 <div key={field.key} className="sm:col-span-2">
@@ -588,6 +794,34 @@ export function ResourceView({ slug }: { slug: string }) {
                     {...form.register(field.key)}
                   />
                 </div>
+              );
+            }
+
+            if (field.type === "adjunto") {
+              const options = getRelationOptions(field.key);
+              return (
+                <AdjuntoField
+                  key={field.key}
+                  mode="picker"
+                  label={label}
+                  options={options}
+                  placeholder={
+                    options.length === 0
+                      ? typeof watchedFormValues.comunidad_id === "string" &&
+                        watchedFormValues.comunidad_id
+                        ? t.resource.noRelationOptions
+                        : t.adjunto.selectCommunityFirst
+                      : t.resource.selectOption
+                  }
+                  value={String(watchedFormValues[field.key] ?? "")}
+                  error={error}
+                  onSelect={(adjuntoId) =>
+                    form.setValue(field.key, adjuntoId, {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    })
+                  }
+                />
               );
             }
 
@@ -651,6 +885,27 @@ export function ResourceView({ slug }: { slug: string }) {
         danger
         loading={deleteMutation.isPending}
       />
+      {/* Panel maestro-detalle: bitacoras y subtablas del registro */}
+      <Drawer
+        open={detailRow !== null}
+        onClose={() => setDetailRow(null)}
+        title={
+          entityLabel +
+          (detailRow?.[cfg.idKey] != null ? ` #${String(detailRow[cfg.idKey])}` : "")
+        }
+        className="w-[46rem] max-w-[95vw]"
+      >
+        <div className="p-4">
+          {detailTabsItems.length > 0 && (
+            <Tabs
+              tabs={detailTabsItems}
+              activeId={activeDetailTab || detailTabsItems[0].id}
+              onChange={setActiveDetailTab}
+              label={t.resource.detailTabs}
+            />
+          )}
+        </div>
+      </Drawer>
     </div>
   );
 }

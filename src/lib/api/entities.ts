@@ -7,19 +7,23 @@ export type EntityType =
   | "number"
   | "boolean"
   | "date"
+  | "json"
   | "select"
-  | "relation";
+  | "relation"
+  | "adjunto";
 
 export type FieldCfg = {
   key: FieldKey;
   type: EntityType;
   required?: boolean;
   options?: string[];
+  /** Si true, se extrae automaticamente desde el archivo cargado (adjuntos). */
+  autoFromFile?: boolean;
 };
 
 export type ColumnCfg = {
   key: FieldKey;
-  /** text (por defecto) | date | datetime | boolean | money | number | badge | relation */
+  /** text (por defecto) | date | datetime | boolean | money | number | badge | relation | json */
   kind?:
     | "text"
     | "date"
@@ -28,7 +32,8 @@ export type ColumnCfg = {
     | "money"
     | "number"
     | "badge"
-    | "relation";
+    | "relation"
+    | "json";
 };
 
 export type RelationRow = Record<string, unknown>;
@@ -413,6 +418,32 @@ export const RELATIONS: Partial<Record<FieldKey, RelationCfg>> = {
           : str(r.nombre_usuario)
         : str(r.email),
   },
+  // --- Comunicaciones y auditoria (Documento Maestro v2.3, seccion 10.6) ---
+  plantilla_notificacion_id: {
+    entity: "plantillas-notificacion",
+    idKey: "plantilla_notificacion_id",
+    format: (r) =>
+      str(r.codigo)
+        ? str(r.asunto)
+          ? `${str(r.codigo)} · ${str(r.asunto)}`
+          : str(r.codigo)
+        : str(r.asunto),
+  },
+  notificacion_id: {
+    entity: "notificaciones",
+    idKey: "notificacion_id",
+    format: (r) =>
+      [`#${str(r.notificacion_id)}`, str(r.titulo), str(r.estado)]
+        .filter(Boolean)
+        .join(" · "),
+  },
+};
+
+export type DetailTabCfg = {
+  /** Slug de la entidad hija / bitacora / detalle. */
+  slug: string;
+  /** Columna FK en la entidad hija que apunta al ID del registro padre. */
+  foreignKey: FieldKey;
 };
 
 export type EntityCfg = {
@@ -421,6 +452,12 @@ export type EntityCfg = {
   columns: ColumnCfg[];
   /** Campos escribiles: allowlist del API (handlers.go). */
   createFields: FieldCfg[];
+  /** Si true, la entidad es append-only (no permite borrado). */
+  immutable?: boolean;
+  /** Si true, los registros se generan automaticamente en servidor (solo lectura en UI). */
+  readOnly?: boolean;
+  /** Pestanas de detalle/bitacora mostradas dentro del Drawer del registro padre. */
+  detailTabs?: DetailTabCfg[];
 };
 
 const ESTADO = ["activo", "inactivo"];
@@ -482,6 +519,26 @@ const CATEGORIA_TICKET = [
   "queja",
   "otro",
 ];
+// Comunicaciones y auditoria (Documento Maestro v2.3, seccion 10.6). Los
+// catalogos de canal, tipo y estados figuran como "pendientes" o "por
+// definir" en el documento: se proponen aqui.
+const CANAL_COMUNICACION = ["correo", "whatsapp", "sms", "push"];
+const TIPO_NOTIFICACION = [
+  "recordatorio",
+  "cobranza",
+  "acceso",
+  "sistema",
+  "ticket",
+];
+const ESTADO_PLANTILLA = ["borrador", "activa", "inactiva"];
+const ESTADO_NOTIFICACION = [
+  "programada",
+  "pendiente",
+  "enviada",
+  "fallida",
+  "cancelada",
+];
+const ESTADO_DELIVERY = ["pendiente", "enviado", "fallido", "reintentado"];
 
 export const ENTITIES: Record<string, EntityCfg> = {
   empresas: {
@@ -604,6 +661,7 @@ export const ENTITIES: Record<string, EntityCfg> = {
   roles: {
     slug: "roles",
     idKey: "rol_id",
+    detailTabs: [{ slug: "roles-permisos", foreignKey: "rol_id" }],
     columns: [
       { key: "rol_id", kind: "number" },
       { key: "nombre" },
@@ -689,6 +747,7 @@ export const ENTITIES: Record<string, EntityCfg> = {
   importaciones: {
     slug: "importaciones",
     idKey: "importacion_id",
+    detailTabs: [{ slug: "errores-importacion", foreignKey: "importacion_id" }],
     columns: [
       { key: "importacion_id", kind: "number" },
       { key: "comunidad_id", kind: "relation" },
@@ -701,7 +760,7 @@ export const ENTITIES: Record<string, EntityCfg> = {
     createFields: [
       { key: "comunidad_id", type: "relation", required: true },
       { key: "tipo", type: "text", required: true },
-      { key: "adjunto_id", type: "number", required: true },
+      { key: "adjunto_id", type: "adjunto", required: true },
       { key: "filas_total", type: "number", required: true },
       { key: "filas_ok", type: "number", required: true },
       { key: "filas_error", type: "number", required: true },
@@ -737,6 +796,7 @@ export const ENTITIES: Record<string, EntityCfg> = {
   "planes-suscripcion": {
     slug: "planes-suscripcion",
     idKey: "plan_suscripcion_id",
+    detailTabs: [{ slug: "caracteristicas-planes", foreignKey: "plan_suscripcion_id" }],
     columns: [
       { key: "plan_suscripcion_id", kind: "number" },
       { key: "codigo_plan" },
@@ -802,6 +862,7 @@ export const ENTITIES: Record<string, EntityCfg> = {
   suscripciones: {
     slug: "suscripciones",
     idKey: "suscripcion_id",
+    detailTabs: [{ slug: "suscripciones-complementos", foreignKey: "suscripcion_id" }],
     columns: [
       { key: "suscripcion_id", kind: "number" },
       { key: "empresa_id", kind: "relation" },
@@ -993,6 +1054,7 @@ export const ENTITIES: Record<string, EntityCfg> = {
   cargos: {
     slug: "cargos",
     idKey: "cargo_id",
+    detailTabs: [{ slug: "ajustes-de-cargos", foreignKey: "cargo_id" }],
     columns: [
       { key: "cargo_id", kind: "number" },
       { key: "periodo", kind: "date" },
@@ -1048,6 +1110,11 @@ export const ENTITIES: Record<string, EntityCfg> = {
   pagos: {
     slug: "pagos",
     idKey: "pago_id",
+    detailTabs: [
+      { slug: "asignaciones-pagos", foreignKey: "pago_id" },
+      { slug: "pagos-eventos", foreignKey: "pago_id" },
+      { slug: "adjuntos", foreignKey: "pago_id" },
+    ],
     columns: [
       { key: "pago_id", kind: "number" },
       { key: "comunidad_id", kind: "relation" },
@@ -1182,6 +1249,7 @@ export const ENTITIES: Record<string, EntityCfg> = {
   invitaciones: {
     slug: "invitaciones",
     idKey: "invitacion_id",
+    detailTabs: [{ slug: "credenciales-qr", foreignKey: "invitacion_id" }],
     columns: [
       { key: "invitacion_id", kind: "number" },
       { key: "visitante_id", kind: "relation" },
@@ -1256,6 +1324,7 @@ export const ENTITIES: Record<string, EntityCfg> = {
   "cupos-invitaciones": {
     slug: "cupos-invitaciones",
     idKey: "cupo_invitacion_id",
+    detailTabs: [{ slug: "movimientos-cupos", foreignKey: "cupo_invitacion_id" }],
     columns: [
       { key: "cupo_invitacion_id", kind: "number" },
       { key: "comunidad_id", kind: "relation" },
@@ -1332,6 +1401,7 @@ export const ENTITIES: Record<string, EntityCfg> = {
   "dispositivos-acceso": {
     slug: "dispositivos-acceso",
     idKey: "dispositivo_acceso_id",
+    detailTabs: [{ slug: "sesiones-dispositivos", foreignKey: "dispositivo_acceso_id" }],
     columns: [
       { key: "dispositivo_acceso_id", kind: "number" },
       { key: "codigo" },
@@ -1406,6 +1476,7 @@ export const ENTITIES: Record<string, EntityCfg> = {
   "eventos-de-acceso": {
     slug: "eventos-de-acceso",
     idKey: "evento_acceso_id",
+    detailTabs: [{ slug: "media-acceso", foreignKey: "evento_acceso_id" }],
     columns: [
       { key: "evento_acceso_id", kind: "number" },
       { key: "tipo_evento" },
@@ -1451,7 +1522,7 @@ export const ENTITIES: Record<string, EntityCfg> = {
       { key: "media_acceso_id", kind: "number" },
       { key: "tipo_archivo" },
       { key: "evento_acceso_id", kind: "relation" },
-      { key: "adjunto_id", kind: "number" },
+      { key: "adjunto_id", kind: "relation" },
       { key: "conservar_hasta", kind: "datetime" },
       { key: "comunidad_id", kind: "relation" },
       { key: "estado", kind: "badge" },
@@ -1466,7 +1537,7 @@ export const ENTITIES: Record<string, EntityCfg> = {
         required: true,
         options: TIPO_ARCHIVO_ACCESO,
       },
-      { key: "adjunto_id", type: "number", required: true },
+      { key: "adjunto_id", type: "adjunto", required: true },
       { key: "conservar_hasta", type: "date", required: true },
       { key: "estado", type: "select", required: true, options: ESTADO_MEDIA },
     ],
@@ -1475,6 +1546,10 @@ export const ENTITIES: Record<string, EntityCfg> = {
   documentos: {
     slug: "documentos",
     idKey: "documento_id",
+    detailTabs: [
+      { slug: "adjuntos", foreignKey: "documento_id" },
+      { slug: "permisos-documentos", foreignKey: "documento_id" },
+    ],
     columns: [
       { key: "documento_id", kind: "number" },
       { key: "titulo" },
@@ -1521,10 +1596,10 @@ export const ENTITIES: Record<string, EntityCfg> = {
     createFields: [
       { key: "comunidad_id", type: "relation", required: true },
       { key: "subido_por", type: "relation", required: true },
-      { key: "storage_path", type: "text", required: true },
-      { key: "mime_type", type: "text", required: true },
-      { key: "tamanio", type: "number", required: true },
-      { key: "checksum", type: "text", required: true },
+      { key: "storage_path", type: "text", required: true, autoFromFile: true },
+      { key: "mime_type", type: "text", required: true, autoFromFile: true },
+      { key: "tamanio", type: "number", required: true, autoFromFile: true },
+      { key: "checksum", type: "text", required: true, autoFromFile: true },
       {
         key: "estado_escaneo",
         type: "select",
@@ -1561,6 +1636,10 @@ export const ENTITIES: Record<string, EntityCfg> = {
   tickets: {
     slug: "tickets",
     idKey: "ticket_id",
+    detailTabs: [
+      { slug: "tickets-eventos", foreignKey: "ticket_id" },
+      { slug: "adjuntos-tickets", foreignKey: "ticket_id" },
+    ],
     columns: [
       { key: "ticket_id", kind: "number" },
       { key: "titulo" },
@@ -1634,7 +1713,137 @@ export const ENTITIES: Record<string, EntityCfg> = {
     createFields: [
       { key: "comunidad_id", type: "relation", required: true },
       { key: "ticket_id", type: "relation", required: true },
-      { key: "adjunto_id", type: "relation", required: true },
+      { key: "adjunto_id", type: "adjunto", required: true },
+    ],
+  },
+  // --- Comunicaciones y auditoria (Documento Maestro v2.3, seccion 10.6) ---
+  "auditorias-eventos": {
+    slug: "auditorias-eventos",
+    idKey: "auditoria_evento_id",
+    immutable: true,
+    readOnly: true,
+    columns: [
+      { key: "auditoria_evento_id", kind: "number" },
+      { key: "fecha_auditoria", kind: "datetime" },
+      { key: "actor_id", kind: "relation" },
+      { key: "accion" },
+      { key: "entidad_tipo" },
+      { key: "entidad_id", kind: "number" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "ip" },
+      { key: "metadata", kind: "json" },
+    ],
+    createFields: [],
+  },
+  "plantillas-notificacion": {
+    slug: "plantillas-notificacion",
+    idKey: "plantilla_notificacion_id",
+    columns: [
+      { key: "plantilla_notificacion_id", kind: "number" },
+      { key: "codigo" },
+      { key: "canal" },
+      { key: "asunto" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_creacion", kind: "date" },
+      { key: "fecha_modificacion", kind: "date" },
+    ],
+    createFields: [
+      { key: "codigo", type: "text", required: true },
+      { key: "canal", type: "select", required: true, options: CANAL_COMUNICACION },
+      { key: "asunto", type: "text", required: true },
+      { key: "cuerpo", type: "text", required: true },
+      { key: "comunidad_id", type: "relation", required: true },
+      {
+        key: "estado",
+        type: "select",
+        required: true,
+        options: ESTADO_PLANTILLA,
+      },
+    ],
+  },
+  notificaciones: {
+    slug: "notificaciones",
+    idKey: "notificacion_id",
+    detailTabs: [{ slug: "deliveries-notificaciones", foreignKey: "notificacion_id" }],
+    columns: [
+      { key: "notificacion_id", kind: "number" },
+      { key: "titulo" },
+      { key: "tipo" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "plantilla_notificacion_id", kind: "relation" },
+      { key: "programada_para", kind: "datetime" },
+      { key: "estado", kind: "badge" },
+      { key: "fecha_creacion", kind: "datetime" },
+      { key: "clave_idempotencia" },
+    ],
+    createFields: [
+      { key: "titulo", type: "text", required: true },
+      { key: "tipo", type: "select", required: true, options: TIPO_NOTIFICACION },
+      { key: "cuerpo", type: "text", required: true },
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "plantilla_notificacion_id", type: "relation" },
+      { key: "programada_para", type: "date" },
+      {
+        key: "estado",
+        type: "select",
+        required: true,
+        options: ESTADO_NOTIFICACION,
+      },
+      { key: "clave_idempotencia", type: "text" },
+    ],
+  },
+  "deliveries-notificaciones": {
+    slug: "deliveries-notificaciones",
+    idKey: "delivery_notificacion_id",
+    columns: [
+      { key: "delivery_notificacion_id", kind: "number" },
+      { key: "notificacion_id", kind: "relation" },
+      { key: "persona_id", kind: "relation" },
+      { key: "canal" },
+      { key: "destinatario" },
+      { key: "estado", kind: "badge" },
+      { key: "enviado_en", kind: "datetime" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "error" },
+      { key: "fecha_creacion", kind: "datetime" },
+    ],
+    createFields: [
+      { key: "notificacion_id", type: "relation", required: true },
+      { key: "persona_id", type: "relation", required: true },
+      { key: "canal", type: "select", required: true, options: CANAL_COMUNICACION },
+      { key: "destinatario", type: "text", required: true },
+      {
+        key: "estado",
+        type: "select",
+        required: true,
+        options: ESTADO_DELIVERY,
+      },
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "enviado_en", type: "date" },
+      { key: "error", type: "text" },
+      { key: "provider_message_id", type: "text" },
+    ],
+  },
+  "consentimientos-notificaciones": {
+    slug: "consentimientos-notificaciones",
+    idKey: "consentimiento_notificacion_id",
+    columns: [
+      { key: "consentimiento_notificacion_id", kind: "number" },
+      { key: "persona_id", kind: "relation" },
+      { key: "comunidad_id", kind: "relation" },
+      { key: "canal" },
+      { key: "otorgado", kind: "boolean" },
+      { key: "fuente" },
+      { key: "fecha_registro", kind: "datetime" },
+    ],
+    createFields: [
+      { key: "persona_id", type: "relation", required: true },
+      { key: "comunidad_id", type: "relation", required: true },
+      { key: "canal", type: "select", required: true, options: CANAL_COMUNICACION },
+      { key: "otorgado", type: "boolean", required: true },
+      { key: "fuente", type: "text", required: true },
+      { key: "fecha_registro", type: "date", required: true },
     ],
   },
 };
@@ -1650,7 +1859,9 @@ export type NavSection = {
     | "sectionAcceso"
     | "sectionOperacion"
     | "sectionAliquoAccess"
-    | "sectionDocumentosSoporte";
+    | "sectionDocumentosSoporte"
+    | "sectionAuditoria"
+    | "sectionComunicaciones";
   slugs: string[];
 };
 
@@ -1661,9 +1872,7 @@ export const NAV_SECTIONS: NavSection[] = [
     slugs: [
       "planes-suscripcion",
       "caracteristicas",
-      "caracteristicas-planes",
       "suscripciones",
-      "suscripciones-complementos",
       "facturas-suscripcion",
       "pagos-suscripcion",
     ],
@@ -1676,10 +1885,7 @@ export const NAV_SECTIONS: NavSection[] = [
       "cuentas-receptoras",
       "emisiones-periodos",
       "cargos",
-      "ajustes-de-cargos",
       "pagos",
-      "asignaciones-pagos",
-      "pagos-eventos",
       "creditos-unidades",
     ],
   },
@@ -1689,37 +1895,43 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     labelKey: "sectionAcceso",
-    slugs: ["roles", "permisos", "roles-permisos", "membresias"],
+    slugs: ["roles", "permisos", "membresias"],
   },
   {
     labelKey: "sectionOperacion",
-    slugs: ["importaciones", "errores-importacion"],
+    slugs: ["importaciones"],
   },
   {
     labelKey: "sectionAliquoAccess",
     slugs: [
       "visitantes",
       "invitaciones",
-      "credenciales-qr",
       "cupos-invitaciones",
-      "movimientos-cupos",
       "puntos-acceso",
       "dispositivos-acceso",
       "guardias-puntos-acceso",
       "sesiones-dispositivos",
       "eventos-de-acceso",
-      "media-acceso",
     ],
   },
   {
     labelKey: "sectionDocumentosSoporte",
+    slugs: ["documentos", "tickets"],
+  },
+  {
+    // Bitacora transversal (A03): emision, cancelacion, validacion,
+    // entradas, salidas, denegaciones, cambios de rol y configuracion.
+    labelKey: "sectionAuditoria",
+    slugs: ["auditorias-eventos"],
+  },
+  {
+    // Comunicaciones (M07, Documento Maestro v2.3 seccion 10.6): plantillas,
+    // mensajes (con entregas en su detalle) y consentimientos por canal.
+    labelKey: "sectionComunicaciones",
     slugs: [
-      "documentos",
-      "adjuntos",
-      "permisos-documentos",
-      "tickets",
-      "tickets-eventos",
-      "adjuntos-tickets",
+      "plantillas-notificacion",
+      "notificaciones",
+      "consentimientos-notificaciones",
     ],
   },
 ];

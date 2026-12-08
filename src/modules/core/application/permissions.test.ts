@@ -49,7 +49,9 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
       "pagos-eventos", "creditos-unidades",
       "visitantes", "invitaciones", "credenciales-qr", "cupos-invitaciones",
       "movimientos-cupos", "dispositivos-acceso", "guardias-puntos-acceso",
-      "media-acceso",
+      "media-acceso", "auditorias-eventos",
+      "plantillas-notificacion", "notificaciones",
+      "deliveries-notificaciones", "consentimientos-notificaciones",
     ];
     for (const slug of screens) {
       expect(canAccessEntity(slug, "guardia")).toBe(false);
@@ -64,13 +66,22 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
     ]);
   });
 
-  it("tesoreria recibe Cobranzas (M03/M04); directiva sigue sin CRUD hasta M05", () => {
+  it("tesoreria recibe Cobranzas (M03/M04) y Comunicaciones (M07); directiva sigue sin CRUD hasta M05", () => {
     const secciones = visibleSections("tesoreria");
-    expect(secciones.map((s) => s.labelKey)).toEqual(["sectionCobranzas"]);
-    expect(secciones[0].slugs).toHaveLength(10);
+    expect(secciones.map((s) => s.labelKey)).toEqual([
+      "sectionCobranzas",
+      "sectionComunicaciones",
+    ]);
+    expect(secciones[0].slugs).toHaveLength(7);
+    expect(secciones[1].slugs).toEqual([
+      "plantillas-notificacion",
+      "notificaciones",
+      "consentimientos-notificaciones",
+    ]);
     const ids = availableModules("tesoreria").map((m) => m.id);
     expect(ids).toContain("M03");
     expect(ids).toContain("M04");
+    expect(ids).toContain("M07");
     expect(ids).not.toContain("M05");
     expect(visibleSections("directiva")).toEqual([]);
     expect(availableModules("directiva")).toEqual([]);
@@ -80,8 +91,8 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
     expect(canAccessEntity("empresas", "superadmin")).toBe(true);
     expect(canAccessEntity("comunidades", "superadmin")).toBe(true);
     // Plataforma + SaaS + Cobranzas + Estructura + Acceso + Operacion +
-    // Access + Documentos y soporte.
-    expect(visibleSections("superadmin").length).toBe(8);
+    // Access + Documentos y soporte + Auditoria + Comunicaciones.
+    expect(visibleSections("superadmin").length).toBe(10);
     expect(canAccessEntity("suscripciones", "superadmin")).toBe(true);
     expect(canAccessEntity("planes-suscripcion", "superadmin")).toBe(true);
     expect(canAccessEntity("facturas-suscripcion", "superadmin")).toBe(true);
@@ -114,12 +125,17 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
   });
 
   it("los modulos pendientes no aparecen como disponibles", () => {
-    // M05, A03 y A04 siguen sin pantallas.
+    // M05 y A04 siguen sin pantallas.
     for (const role of ["administrador", "tesoreria", "directiva", "guardia"] as RoleCode[]) {
       const ids = availableModules(role).map((m) => m.id);
       expect(ids).not.toContain("M05");
-      expect(ids).not.toContain("A03");
       expect(ids).not.toContain("A04");
+    }
+    // A03 (bitacora de auditoria) ya tiene pantalla: solo puede abrirla el
+    // administrador, asi que el modulo queda disponible unicamente para el.
+    expect(availableModules("administrador").map((m) => m.id)).toContain("A03");
+    for (const role of ["tesoreria", "directiva", "guardia"] as RoleCode[]) {
+      expect(availableModules(role).map((m) => m.id)).not.toContain("A03");
     }
     // M03/M04 (Cobranzas) ya tienen pantallas para sus perfiles.
     for (const role of ["administrador", "tesoreria"] as RoleCode[]) {
@@ -185,5 +201,70 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
       for (const slug of soporte) expect(canAccessEntity(slug, role)).toBe(false);
       expect(availableModules(role).map((m) => m.id)).not.toContain("M08");
     }
+  });
+
+  it("la bitacora de auditoria (A03) es de administrador y superadmin", () => {
+    expect(canAccessEntity("auditorias-eventos", "administrador")).toBe(true);
+    expect(canAccessEntity("auditorias-eventos", "superadmin")).toBe(true);
+    // Seccion 04: sin acceso para perfiles que no administran la comunidad.
+    for (const role of [
+      "tesoreria",
+      "directiva",
+      "guardia",
+      "propietario",
+      "inquilino",
+      "desconocido",
+    ] as RoleCode[]) {
+      expect(canAccessEntity("auditorias-eventos", role)).toBe(false);
+      expect(visibleSections(role).map((s) => s.labelKey)).not.toContain(
+        "sectionAuditoria"
+      );
+    }
+    expect(visibleSections("administrador").map((s) => s.labelKey)).toContain(
+      "sectionAuditoria"
+    );
+    // El guardia sigue viendo solo su garita: la bitacora expone cambios de
+    // rol y configuracion que el perfil no debe consultar.
+    expect(visibleSections("guardia").map((s) => s.labelKey)).toEqual([
+      "sectionAliquoAccess",
+    ]);
+  });
+
+  it("comunicaciones (M07) es de administrador, tesoreria y superadmin", () => {
+    const comunicaciones = [
+      "plantillas-notificacion",
+      "notificaciones",
+      "deliveries-notificaciones",
+      "consentimientos-notificaciones",
+    ];
+    for (const role of ["administrador", "tesoreria", "superadmin"] as RoleCode[]) {
+      for (const slug of comunicaciones) {
+        expect(canAccessEntity(slug, role)).toBe(true);
+      }
+      expect(visibleSections(role).map((s) => s.labelKey)).toContain(
+        "sectionComunicaciones"
+      );
+      expect(availableModules(role).map((m) => m.id)).toContain("M07");
+    }
+    // Seccion 04: sin acceso para perfiles que no administran la comunidad
+    // ni la cartera (directiva es solo lectura; guardia y residentes no).
+    for (const role of [
+      "directiva",
+      "guardia",
+      "propietario",
+      "inquilino",
+      "desconocido",
+    ] as RoleCode[]) {
+      for (const slug of comunicaciones) {
+        expect(canAccessEntity(slug, role)).toBe(false);
+      }
+      expect(visibleSections(role).map((s) => s.labelKey)).not.toContain(
+        "sectionComunicaciones"
+      );
+      expect(availableModules(role).map((m) => m.id)).not.toContain("M07");
+    }
+    // La bitacora (A03) sigue sin abrirse a tesoreria: son pantallas
+    // distintas dentro del mismo dominio 06.
+    expect(canAccessEntity("auditorias-eventos", "tesoreria")).toBe(false);
   });
 });
