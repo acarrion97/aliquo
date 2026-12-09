@@ -197,6 +197,12 @@ export const es = {
     selectFileFirst: "Selecciona un documento antes de guardar el adjunto.",
     selectCommunityFirst: "Selecciona primero la comunidad para ver sus adjuntos.",
     cleanupError: "No se pudo limpiar el archivo de Supabase Storage",
+    view: "Visualizar",
+    download: "Descargar",
+    noProfile:
+      "No se pudo identificar al usuario que sube el archivo: vuelve a iniciar sesión.",
+    createRecordError: "No se pudo crear el registro de adjunto.",
+    cleanupRecordError: "No se pudo eliminar el registro de adjunto creado",
   },
   fields: {
     empresa_id: "Empresa",
@@ -604,6 +610,12 @@ export const en: Dict = {
     selectFileFirst: "Select a document before saving the attachment.",
     selectCommunityFirst: "Select a community first to see its attachments.",
     cleanupError: "Could not remove the file from Supabase Storage",
+    view: "View",
+    download: "Download",
+    noProfile:
+      "Could not identify the user uploading the file: sign in again.",
+    createRecordError: "Could not create the attachment record.",
+    cleanupRecordError: "Could not remove the created attachment record",
   },
   fields: {
     empresa_id: "Company",

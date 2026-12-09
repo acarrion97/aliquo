@@ -1713,7 +1713,12 @@ export const ENTITIES: Record<string, EntityCfg> = {
     createFields: [
       { key: "comunidad_id", type: "relation", required: true },
       { key: "ticket_id", type: "relation", required: true },
-      { key: "adjunto_id", type: "adjunto", required: true },
+      // El alta sube el archivo y crea el registro "adjuntos" en el mismo
+      // guardado (ResourceView): no se elige un adjunto ya existente.
+      { key: "storage_path", type: "text", required: true, autoFromFile: true },
+      { key: "mime_type", type: "text", required: true, autoFromFile: true },
+      { key: "tamanio", type: "number", required: true, autoFromFile: true },
+      { key: "checksum", type: "text", required: true, autoFromFile: true },
     ],
   },
   // --- Comunicaciones y auditoria (Documento Maestro v2.3, seccion 10.6) ---

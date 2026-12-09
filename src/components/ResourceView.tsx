@@ -33,6 +33,8 @@ import { useToast } from "@/shared/ui/Toast";
 import { formatDate, formatMoney } from "@/shared/utils/format";
 import { AdjuntoField, type ExtractedFileMeta } from "@/components/AdjuntoField";
 import {
+  isViewableFile,
+  objectUrl,
   removeDocumentFile,
   uploadDocumentFile,
 } from "@/infrastructure/storage/document-storage";
@@ -120,7 +122,7 @@ export function ResourceView({
   parentFilter?: ParentFilter;
 }) {
   const cfg = ENTITIES[slug];
-  const { session, can } = useAuth();
+  const { session, can, usuario } = useAuth();
   const { t, lang } = useLocale();
   const { push } = useToast();
   const token = session?.access_token ?? null;
@@ -435,10 +437,18 @@ export function ResourceView({
 
   const createMutation = useMutation({
     mutationFn: async (body: Row) => {
+      // El alta de un adjunto de ticket sube el archivo y crea el registro
+      // "adjuntos" en el mismo guardado: no se elige un adjunto existente.
+      const linkToTicket = slug === "adjuntos-tickets";
       let uploadedPath: string | null = null;
-      if (slug === "adjuntos") {
+      let createdAdjuntoId: number | null = null;
+
+      if (slug === "adjuntos" || linkToTicket) {
         if (!selectedDocumentFile) {
           throw new Error(t.adjunto.selectFileFirst);
+        }
+        if (linkToTicket && usuario?.usuario_id == null) {
+          throw new Error(t.adjunto.noProfile);
         }
         uploadedPath = String(body.storage_path ?? "");
         await uploadDocumentFile(
@@ -449,22 +459,61 @@ export function ResourceView({
       }
 
       try {
+        if (linkToTicket) {
+          const created = await api.create(
+            "adjuntos",
+            {
+              storage_path: body.storage_path,
+              mime_type: body.mime_type,
+              tamanio: Number(body.tamanio),
+              checksum: body.checksum,
+              comunidad_id: body.comunidad_id,
+              // Metadatos de gestion que el formulario no pregunta: el
+              // archivo acaba de llegar y aun no ha sido escaneado.
+              estado_escaneo: "pendiente",
+              estado: "activo",
+              subido_por: usuario?.usuario_id,
+            },
+            token
+          );
+          const adjuntoId = Number(
+            (created.data as Row | undefined)?.adjunto_id ?? 0
+          );
+          if (!Number.isFinite(adjuntoId) || adjuntoId <= 0) {
+            throw new Error(t.adjunto.createRecordError);
+          }
+          createdAdjuntoId = adjuntoId;
+          // El enlace al ticket solo lleva ids: los campos del archivo ya
+          // se consumieron al crear el registro adjuntos.
+          delete body.storage_path;
+          delete body.mime_type;
+          delete body.tamanio;
+          delete body.checksum;
+          body.adjunto_id = adjuntoId;
+        }
+
         return await api.create(slug, body, token);
       } catch (error) {
+        // Limpieza a la inversa: primero el registro y luego el fichero.
+        const cleanup: string[] = [];
+        if (createdAdjuntoId != null) {
+          try {
+            await api.remove("adjuntos", createdAdjuntoId, token);
+          } catch {
+            cleanup.push(t.adjunto.cleanupRecordError);
+          }
+        }
         if (uploadedPath) {
           try {
             await removeDocumentFile(uploadedPath);
-          } catch (cleanupError) {
-            const originalMessage =
-              error instanceof Error ? error.message : t.common.error;
-            const cleanupMessage =
-              cleanupError instanceof Error
-                ? cleanupError.message
-                : t.common.error;
-            throw new Error(
-              `${originalMessage} — ${t.adjunto.cleanupError}: ${cleanupMessage}`
-            );
+          } catch {
+            cleanup.push(t.adjunto.cleanupError);
           }
+        }
+        if (cleanup.length > 0) {
+          const originalMessage =
+            error instanceof Error ? error.message : t.common.error;
+          throw new Error(`${originalMessage} — ${cleanup.join(" · ")}`);
         }
         throw error;
       }
@@ -476,6 +525,10 @@ export function ResourceView({
       setSelectedDocumentFile(null);
       form.reset();
       void queryClient.invalidateQueries({ queryKey: ["entity", slug] });
+      if (slug === "adjuntos-tickets") {
+        // El alta crea ademas el registro "adjuntos" enlazado al ticket.
+        void queryClient.invalidateQueries({ queryKey: ["entity", "adjuntos"] });
+      }
     },
     onError: (error) => {
       setFormError(
@@ -543,9 +596,42 @@ export function ResourceView({
   }
 
   /* ---------- celdas ---------- */
+  /**
+   * Celda de adjunto: en vez del id o la ruta se ofrece abrir el fichero.
+   * Se visualiza si el navegador sabe mostrarlo (imagen, PDF, texto,
+   * audio o video) y se descarga en cualquier otro caso.
+   */
+  function adjuntoAction(adjuntoId: unknown) {
+    const adjunto = relations?.adjuntos?.find(
+      (item) => String(item.adjunto_id) === String(adjuntoId)
+    );
+    const path = str(adjunto?.storage_path);
+    if (!path) return "—";
+
+    const name = path.split("/").pop() ?? path;
+    const viewable = isViewableFile(str(adjunto?.mime_type), name);
+
+    // Enlace nativo: la visualizacion abre pestana nueva y la descarga
+    // la resuelve el servidor con Content-Disposition (?download).
+    return (
+      <a
+        href={objectUrl(path, !viewable)}
+        target={viewable ? "_blank" : undefined}
+        rel="noopener noreferrer"
+        download={viewable ? undefined : name}
+        className="inline-flex items-center justify-center gap-2 rounded-button border border-brand-200 bg-white px-3 py-1.5 text-caption font-semibold text-brand-900 transition hover:border-brand-500"
+      >
+        {viewable ? t.adjunto.view : t.adjunto.download}
+      </a>
+    );
+  }
+
   function formatCell(row: Row, col: (typeof cfg.columns)[number]) {
     const value = row[col.key];
     if (value === null || value === undefined || value === "") return "—";
+    if (col.key === "adjunto_id" && col.kind === "relation") {
+      return adjuntoAction(value);
+    }
     switch (col.kind) {
       case "badge":
         return <Badge value={String(value)} />;
