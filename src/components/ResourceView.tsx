@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/modules/core/application/auth-context";
 import { useLocale } from "@/lib/i18n";
 import type { Dict } from "@/lib/i18n/dictionaries";
-import { api, ApiError } from "@/infrastructure/api/client";
+import { api, apiRequest, ApiError } from "@/infrastructure/api/client";
 import {
   ENTITIES,
   RELATIONS,
@@ -30,6 +30,9 @@ import { Badge } from "@/shared/ui/Badge";
 import { ScreenState } from "@/shared/ui/ScreenState";
 import { Pagination } from "@/shared/ui/Pagination";
 import { useToast } from "@/shared/ui/Toast";
+import { Spinner } from "@/shared/ui/Spinner";
+import QRCode from "qrcode";
+import { CheckCircle2, Copy, Download, Share2 } from "lucide-react";
 import { formatDate, formatMoney } from "@/shared/utils/format";
 import { AdjuntoField, type ExtractedFileMeta } from "@/components/AdjuntoField";
 import {
@@ -114,6 +117,13 @@ type ParentFilter = {
   comunidadId?: unknown;
 };
 
+/** Pase QR emitido por el API para compartir una invitacion por WhatsApp. */
+type SharePass = {
+  token: string;
+  url: string;
+  fecha_expiracion?: string;
+};
+
 export function ResourceView({
   slug,
   parentFilter,
@@ -139,6 +149,10 @@ export function ResourceView({
   const [detailRow, setDetailRow] = useState<Row | null>(null);
   const [activeDetailTab, setActiveDetailTab] = useState<string>("");
   const [formError, setFormError] = useState<string | null>(null);
+  // Compartir QR de una invitacion (v2.0 seccion 12): fila elegida + pase emitido.
+  const [shareRow, setShareRow] = useState<Row | null>(null);
+  const [sharePass, setSharePass] = useState<SharePass | null>(null);
+  const [shareCopied, setShareCopied] = useState(false);
 
   const visibleDetailTabs = useMemo(
     () =>
@@ -550,6 +564,42 @@ export function ResourceView({
     },
   });
 
+  /* ---------- compartir QR (invitaciones) ---------- */
+  const shareMutation = useMutation({
+    mutationFn: (id: number | string) =>
+      apiRequest<{ data: SharePass }>("/api/v1/invitaciones/" + id + "/qr", {
+        method: "POST",
+        token,
+      }).then((r) => r.data),
+    onSuccess: (pass) => {
+      setSharePass(pass);
+      setShareCopied(false);
+    },
+    onError: (error) => {
+      push(
+        "error",
+        error instanceof ApiError ? error.message : t.shareQr.error
+      );
+      setShareRow(null);
+    },
+  });
+
+  const shareQrImage = useQuery({
+    queryKey: ["share-qr", sharePass?.url],
+    queryFn: () =>
+      QRCode.toDataURL(sharePass?.url ?? "", { margin: 1, width: 320 }),
+    enabled: Boolean(sharePass?.url),
+    retry: false,
+  });
+
+  function openShare(row: Row) {
+    setShareRow(row);
+    setSharePass(null);
+    setShareCopied(false);
+    const id = row[cfg.idKey];
+    if (id != null) shareMutation.mutate(id as number | string);
+  }
+
   function openCreate() {
     const initial: FormValues = {};
     for (const field of cfg.createFields) {
@@ -661,7 +711,8 @@ export function ResourceView({
   const offline = queryError instanceof ApiError && queryError.isNetwork;
 
   const canDelete = !cfg.immutable && !cfg.readOnly;
-  const hasActions = canDelete || visibleDetailTabs.length > 0;
+  const canShare = cfg.slug === "invitaciones" && can("credenciales-qr");
+  const hasActions = canDelete || visibleDetailTabs.length > 0 || canShare;
 
   const detailTabsItems: TabItem[] = detailRow
     ? visibleDetailTabs.map((tab) => ({
@@ -755,6 +806,16 @@ export function ResourceView({
                           className="rounded-button px-3 py-1.5 text-caption font-semibold text-brand-700 transition hover:bg-brand-50"
                         >
                           {t.resource.detail}
+                        </button>
+                      )}
+                      {canShare && (
+                        <button
+                          type="button"
+                          onClick={() => openShare(row)}
+                          className="inline-flex items-center gap-1 rounded-button px-3 py-1.5 text-caption font-semibold text-brand-700 transition hover:bg-brand-50"
+                        >
+                          <Share2 className="size-3.5" aria-hidden />
+                          {t.shareQr.action}
                         </button>
                       )}
                       {canDelete && (
@@ -992,6 +1053,121 @@ export function ResourceView({
           )}
         </div>
       </Drawer>
+
+      {/* Compartir pase QR de la invitacion (WhatsApp) */}
+      <Dialog
+        open={shareRow !== null}
+        onClose={() => {
+          setShareRow(null);
+          setSharePass(null);
+        }}
+        title={t.shareQr.title}
+        dismissible={!shareMutation.isPending}
+        footer={
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setShareRow(null);
+              setSharePass(null);
+            }}
+          >
+            {t.common.cancel}
+          </Button>
+        }
+      >
+        <p className="mb-4 text-caption text-slate-brand">{t.shareQr.hint}</p>
+
+        {shareMutation.isPending ? (
+          <div className="flex flex-col items-center gap-3 py-8">
+            <Spinner />
+            <p className="text-caption text-slate-brand">
+              {t.shareQr.generating}
+            </p>
+          </div>
+        ) : shareMutation.isError || !sharePass ? (
+          <Alert tone="danger">{t.shareQr.error}</Alert>
+        ) : (
+          <div className="flex flex-col items-center gap-4">
+            <div className="flex flex-col items-center gap-2 rounded-xl border border-brand-100 bg-white p-4">
+              {shareQrImage.isPending ? (
+                <div className="flex size-56 items-center justify-center">
+                  <Spinner />
+                </div>
+              ) : shareQrImage.isError ? (
+                <Alert tone="danger">{t.shareQr.error}</Alert>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={shareQrImage.data}
+                  alt={t.shareQr.qrAlt}
+                  className="size-56 rounded-lg"
+                />
+              )}
+              <p className="max-w-xs text-center text-caption text-slate-brand">
+                {t.shareQr.scanHint}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button
+                onClick={() => {
+                  const text =
+                    t.shareQr.whatsappMessage + "\n" + sharePass.url;
+                  window.open(
+                    "https://wa.me/?text=" + encodeURIComponent(text),
+                    "_blank",
+                    "noopener,noreferrer"
+                  );
+                }}
+                className="inline-flex items-center gap-2"
+              >
+                <Share2 className="size-4" aria-hidden />
+                {t.shareQr.whatsapp}
+              </Button>
+              <Button
+                variant="secondary"
+                className="inline-flex items-center gap-2"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(sharePass.url);
+                    setShareCopied(true);
+                    window.setTimeout(() => setShareCopied(false), 2000);
+                  } catch {
+                    setShareCopied(false);
+                  }
+                }}
+              >
+                {shareCopied ? (
+                  <CheckCircle2 className="size-4" aria-hidden />
+                ) : (
+                  <Copy className="size-4" aria-hidden />
+                )}
+                {shareCopied ? t.shareQr.copied : t.shareQr.copyLink}
+              </Button>
+              {shareQrImage.data ? (
+                <a
+                  href={shareQrImage.data}
+                  download={
+                    "aliquo-pase-" + String(shareRow?.[cfg.idKey] ?? "") + ".png"
+                  }
+                  className="inline-flex items-center gap-2 rounded-button bg-brand-100 px-4 py-2 text-caption font-semibold text-brand-900 transition hover:bg-brand-200"
+                >
+                  <Download className="size-4" aria-hidden />
+                  {t.shareQr.download}
+                </a>
+              ) : null}
+              <a
+                href={sharePass.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-button border border-brand-200 px-4 py-2 text-caption font-semibold text-brand-900 transition hover:bg-brand-50"
+              >
+                {t.shareQr.openPass}
+              </a>
+            </div>
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }

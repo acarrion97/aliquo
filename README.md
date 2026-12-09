@@ -57,6 +57,7 @@ Un sistema confiable para las finanzas y la convivencia residencial que conecta 
 
 - **Landing y acceso:** Presentación visual con identidad de comunidad residencial, cambio de idioma ES/EN y acceso autenticado (`/login`).
 - **Dashboard del administrador (`/dashboard`):** Resumen de la plataforma, métricas rápidas y acceso organizado por secciones a las 51 entidades que publica la API: Plataforma Base (12), Suscripciones SaaS (7), Cobranzas (10), Estructura (4), Acceso y membresías (4), Operación (2), ALIQUO Access (11), Documentos y soportes (6), Auditoría (1) y Comunicaciones (4). Cada sección se filtra con la matriz de acceso por rol (§04).
+- **Compartir pase QR (ALIQUO Access):** desde la pantalla Invitaciones, la acción **Compartir QR** emite el pase de la invitación y ofrece *Enviar por WhatsApp*, *Copiar enlace* y *Descargar PNG*. El invitado abre la página pública `/qr?token=…` sin sesión ni instalación, ve el resultado del pase con texto e icono (nunca solo color) y el código a mostrar en la garita. El API solo guarda el hash SHA-256, revoca la emisión anterior y registra la emisión en la bitácora (`POST /api/v1/invitaciones/{id}/qr`, `GET /qr/validate`).
 - **Portal del residente (extensión MVP):** Consulta de estado de cuenta, pago o reporte de comprobantes, descarga de recibos, seguimiento de solicitudes y avisos comunitarios.
 
 ---
