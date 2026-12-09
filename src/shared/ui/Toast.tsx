@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useSyncExternalStore,
   useState,
   type ReactNode,
 } from "react";
@@ -35,8 +36,18 @@ const ICONS: Record<ToastTone, typeof Info> = {
 };
 
 /** Toasts efimeros con role=status/alert. Sin dependencias externas. */
+/** Suscripcion vacia: el estado de montaje del portal nunca cambia. */
+const subscribeNoop = () => () => {};
+
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  // El portal solo existe en el cliente: sin este guard el server renderiza
+  // null y el cliente un div, lo que provoca un error de hydration.
+  const mounted = useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false
+  );
 
   const push = useCallback((tone: ToastTone, message: string) => {
     const id = Date.now() + Math.random();
@@ -49,7 +60,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => ({ push }), [push]);
 
   const portal =
-    typeof document !== "undefined"
+    mounted && typeof document !== "undefined"
       ? createPortal(
           <div
             aria-live="polite"

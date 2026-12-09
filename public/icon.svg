@@ -1,8 +1,45 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="ALIQUO">
+  <!-- Isotipo ALIQUO: cuatro viviendas conectadas a un nucleo comun.
+       Manual de identidad v1.0 (seccion "Nuestro logo oficial"). -->
   <rect width="512" height="512" rx="112" fill="#053E34"/>
-  <path d="M256 96 64 248h64v40h256v-40h64L256 96z" fill="#39CE99"/>
-  <rect x="128" y="288" width="256" height="128" rx="16" fill="#A2ECD1"/>
-  <rect x="224" y="344" width="64" height="72" rx="8" fill="#053E34"/>
-  <rect x="160" y="320" width="40" height="40" rx="6" fill="#118C69"/>
-  <rect x="312" y="320" width="40" height="40" rx="6" fill="#118C69"/>
+
+  <!-- Conexiones al nucleo -->
+  <g stroke="#A2ECD1" stroke-width="12" stroke-linecap="round" opacity="0.9">
+    <line x1="168" y1="168" x2="232" y2="232"/>
+    <line x1="344" y1="168" x2="280" y2="232"/>
+    <line x1="168" y1="344" x2="232" y2="280"/>
+    <line x1="344" y1="344" x2="280" y2="280"/>
+  </g>
+
+  <!-- Nucleo comun -->
+  <circle cx="256" cy="256" r="44" fill="#118C69"/>
+  <circle cx="256" cy="256" r="22" fill="#39CE99"/>
+
+  <!-- Vivienda superior izquierda -->
+  <g transform="translate(72 72)">
+    <path d="M56 4 108 48 4 48Z" fill="#39CE99"/>
+    <rect x="16" y="48" width="80" height="60" rx="6" fill="#A2ECD1"/>
+    <rect x="46" y="74" width="20" height="34" rx="3" fill="#053E34"/>
+  </g>
+
+  <!-- Vivienda superior derecha -->
+  <g transform="translate(332 72)">
+    <path d="M56 4 108 48 4 48Z" fill="#39CE99"/>
+    <rect x="16" y="48" width="80" height="60" rx="6" fill="#A2ECD1"/>
+    <rect x="46" y="74" width="20" height="34" rx="3" fill="#053E34"/>
+  </g>
+
+  <!-- Vivienda inferior izquierda -->
+  <g transform="translate(72 332)">
+    <path d="M56 4 108 48 4 48Z" fill="#39CE99"/>
+    <rect x="16" y="48" width="80" height="60" rx="6" fill="#A2ECD1"/>
+    <rect x="46" y="74" width="20" height="34" rx="3" fill="#053E34"/>
+  </g>
+
+  <!-- Vivienda inferior derecha -->
+  <g transform="translate(332 332)">
+    <path d="M56 4 108 48 4 48Z" fill="#39CE99"/>
+    <rect x="16" y="48" width="80" height="60" rx="6" fill="#A2ECD1"/>
+    <rect x="46" y="74" width="20" height="34" rx="3" fill="#053E34"/>
+  </g>
 </svg>
