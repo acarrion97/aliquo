@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { BrandLogo } from "@/shared/ui/BrandLogo";
 import { useAuth } from "@/modules/core/application/auth-context";
 import { getSupabase } from "@/infrastructure/auth/supabase";
 import { useLocale } from "@/lib/i18n";
@@ -192,10 +193,8 @@ function LoginInner() {
       </div>
 
       <div className="w-full max-w-md">
-        <Link href="/" className="mb-8 block text-center">
-          <span className="font-display text-title font-extrabold text-brand-900">
-            ALIQUO
-          </span>
+        <Link href="/" className="mb-8 flex justify-center">
+          <BrandLogo priority className="h-auto w-56" />
         </Link>
 
         <div className="rounded-card border border-brand-200 bg-white p-6 shadow-sm sm:p-8">

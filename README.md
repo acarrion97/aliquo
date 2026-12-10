@@ -25,6 +25,7 @@ Un sistema confiable para las finanzas y la convivencia residencial que conecta 
 - **Isotipo:** Cuatro viviendas conectadas a un núcleo común que simbolizan organización, pertenencia y comunidad.
 - **Wordmark:** `ALIQUO` en mayúsculas para comunicar solidez, claridad y tecnología accesible.
 - **Descriptor:** *Gestión residencial inteligente*.
+- **Recursos oficiales:** `public/aliquo-logo.png` y `public/aliquo-icon.png`, extraídos del manual de identidad PDF.
 - **Reglas de respeto:** No rotar ni deformar el isotipo, no sustituir las ventanas ni el círculo central, no añadir sombras o contornos ajenos y respetar un área libre mínima alrededor del símbolo (con versión inversa clara sobre fondo Verde Bosque).
 
 ### Paleta cromática

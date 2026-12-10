@@ -9,6 +9,7 @@ type Props = {
   open: boolean;
   onClose: () => void;
   title: string;
+  titleContent?: ReactNode;
   children: ReactNode;
   side?: "left" | "right";
   className?: string;
@@ -19,6 +20,7 @@ export function Drawer({
   open,
   onClose,
   title,
+  titleContent,
   children,
   side = "right",
   className,
@@ -61,7 +63,9 @@ export function Drawer({
         )}
       >
         <div className="flex items-center justify-between border-b border-brand-200 px-4 py-4">
-          <h2 className="text-label font-bold text-brand-900">{title}</h2>
+          <h2 className="text-label font-bold text-brand-900">
+            {titleContent ?? title}
+          </h2>
           <button
             type="button"
             onClick={onClose}

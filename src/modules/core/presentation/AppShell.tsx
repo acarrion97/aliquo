@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronDown, LogOut, Menu } from "lucide-react";
@@ -12,6 +11,7 @@ import { Drawer } from "@/shared/ui/Drawer";
 import { Dropdown, DropdownItem } from "@/shared/ui/Dropdown";
 import { Avatar } from "@/shared/ui/Avatar";
 import { CommunitySelector } from "@/modules/core/presentation/CommunitySelector";
+import { BrandLogo } from "@/shared/ui/BrandLogo";
 
 /**
  * Shell de la aplicacion: sidebar con menu DINAMICO por rol/permisos,
@@ -85,12 +85,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-brand-200 bg-white lg:flex">
         <Link
           href="/dashboard"
-          className="flex items-center gap-2.5 px-6 py-5"
+          className="flex items-center px-6 py-5"
         >
-          <Image src="/icon.svg" alt="" width={28} height={28} priority />
-          <span className="font-display text-title font-extrabold text-brand-900">
-            ALIQUO
-          </span>
+          <BrandLogo priority className="h-auto w-44" />
         </Link>
         <div className="flex-1 overflow-y-auto">{nav}</div>
         <div className="border-t border-brand-200 px-4 py-3">
@@ -106,6 +103,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         open={open}
         onClose={() => setOpen(false)}
         title="ALIQUO"
+        titleContent={<BrandLogo className="h-auto w-36" />}
         side="left"
         className="lg:hidden"
       >
@@ -123,9 +121,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               <Menu size={20} aria-hidden="true" />
             </button>
-            <span className="text-label font-bold text-brand-900 lg:hidden">
-              ALIQUO
-            </span>
+            <BrandLogo className="h-auto w-28 lg:hidden" />
             <div className="hidden sm:block">
               <CommunitySelector />
             </div>

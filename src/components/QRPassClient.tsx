@@ -8,13 +8,13 @@ import {
   Clock,
   Copy,
   Download,
-  Link2,
   ShieldAlert,
   Share2,
   XCircle,
 } from "lucide-react";
 import { apiRequest } from "@/infrastructure/api/client";
 import { useLocale } from "@/lib/i18n";
+import { BrandLogo } from "@/shared/ui/BrandLogo";
 import { Button } from "@/shared/ui/Button";
 import { Spinner } from "@/shared/ui/Spinner";
 
@@ -251,10 +251,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     <main className="flex min-h-dvh items-center justify-center bg-surface px-4 py-10">
       <div className="w-full max-w-lg rounded-2xl border border-brand-100 bg-white p-6 shadow-sm">
         <header className="mb-5 flex items-center gap-2">
-          <Link2 className="size-5 text-brand-700" aria-hidden />
-          <span className="font-display text-lg font-extrabold tracking-wide text-brand-900">
-            ALIQUO
-          </span>
+          <BrandLogo className="h-auto w-40" />
           <span className="ml-auto inline-flex items-center gap-1 text-xs text-slate-brand">
             <Clock className="size-3" aria-hidden />
             {t.shareQr.badge}

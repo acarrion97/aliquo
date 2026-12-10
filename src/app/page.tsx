@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/modules/core/application/auth-context";
 import { useLocale } from "@/lib/i18n";
+import { BrandLogo } from "@/shared/ui/BrandLogo";
 import { Spinner } from "@/shared/ui/Spinner";
 
 export default function Home() {
@@ -55,11 +56,11 @@ export default function Home() {
 
       <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-between gap-12 px-6 py-6 sm:px-10 sm:py-8">
         <header className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <span className="h-3 w-3 rounded-full bg-brand-500 shadow-sm" />
-            <span className="font-display text-title font-extrabold tracking-tight text-white">
-              ALIQUO
-            </span>
+          <div>
+            <BrandLogo
+              priority
+              className="h-auto w-36 rounded-md sm:w-48"
+            />
           </div>
 
           <div className="flex items-center gap-1 rounded-button bg-white p-1 shadow-md">

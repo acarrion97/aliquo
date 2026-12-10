@@ -19,7 +19,9 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "ALIQUO — Gestion residencial",
   description: "Plataforma de gestion de comunidades residenciales ALIQUO",
-  icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }] },
+  icons: {
+    icon: [{ url: "/aliquo-icon.png", type: "image/png", sizes: "512x512" }],
+  },
   appleWebApp: { capable: true, title: "ALIQUO", statusBarStyle: "default" },
 };
 
