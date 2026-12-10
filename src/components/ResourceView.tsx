@@ -18,8 +18,8 @@ import {
 import { DataTable, type Column } from "@/shared/ui/DataTable";
 import { Dialog } from "@/shared/ui/Dialog";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
-import { Drawer } from "@/shared/ui/Drawer";
-import { Tabs, type TabItem } from "@/shared/ui/Tabs";
+import { DetailModal } from "@/shared/ui/DetailModal";
+import type { TabItem } from "@/shared/ui/Tabs";
 import { SearchInput } from "@/shared/ui/SearchInput";
 import { Button } from "@/shared/ui/Button";
 import { Input } from "@/shared/ui/Input";
@@ -32,7 +32,15 @@ import { Pagination } from "@/shared/ui/Pagination";
 import { useToast } from "@/shared/ui/Toast";
 import { Spinner } from "@/shared/ui/Spinner";
 import QRCode from "qrcode";
-import { CheckCircle2, Copy, Download, Share2 } from "lucide-react";
+import {
+  ArrowRightLeft,
+  CheckCircle2,
+  Copy,
+  Download,
+  Pencil,
+  Share2,
+  XCircle,
+} from "lucide-react";
 import { formatDate, formatMoney } from "@/shared/utils/format";
 import { AdjuntoField, type ExtractedFileMeta } from "@/components/AdjuntoField";
 import {
@@ -47,6 +55,11 @@ type FormValues = Record<string, string | boolean>;
 type SelectOption = { value: string; label: string };
 
 const PAGE_SIZE = 25;
+const PAYMENT_TRANSITIONS: Record<string, string[]> = {
+  reportado: ["en_revision", "confirmado", "rechazado"],
+  en_revision: ["confirmado", "rechazado"],
+};
+const TICKET_STATUSES = ["abierto", "en_proceso", "resuelto", "cerrado"];
 
 /**
  * Campos de Cobranzas (Documento Maestro v2.3, 10.3) cuya lista de opciones
@@ -74,10 +87,13 @@ function str(value: unknown): string {
  * Esquema Zod dinamico generado desde la allowlist de campos que acepta el
  * API (handlers.go). No se envian campos fuera de esa lista.
  */
-function buildSchema(cfg: EntityCfg, t: Dict): z.ZodObject<Record<string, z.ZodType>> {
+function buildSchema(
+  t: Dict,
+  fields: EntityCfg["createFields"]
+): z.ZodObject<Record<string, z.ZodType>> {
   const shape: Record<string, z.ZodType> = {};
 
-  for (const field of cfg.createFields) {
+  for (const field of fields) {
     if (field.type === "boolean") {
       shape[field.key] = z.boolean();
       continue;
@@ -142,6 +158,7 @@ export function ResourceView({
   const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
   const [createFormKey, setCreateFormKey] = useState(0);
+  const [editingRow, setEditingRow] = useState<Row | null>(null);
   const [selectedDocumentFile, setSelectedDocumentFile] = useState<File | null>(
     null
   );
@@ -153,6 +170,11 @@ export function ResourceView({
   const [shareRow, setShareRow] = useState<Row | null>(null);
   const [sharePass, setSharePass] = useState<SharePass | null>(null);
   const [shareCopied, setShareCopied] = useState(false);
+  const [transitionRow, setTransitionRow] = useState<Row | null>(null);
+  const [transitionStatus, setTransitionStatus] = useState("");
+  const [transitionReason, setTransitionReason] = useState("");
+  const [revokingRow, setRevokingRow] = useState<Row | null>(null);
+  const [draggingTicketId, setDraggingTicketId] = useState<string | null>(null);
 
   const visibleDetailTabs = useMemo(
     () =>
@@ -252,7 +274,13 @@ export function ResourceView({
   );
 
   /* ---------- formulario de alta (RHF + Zod) ---------- */
-  const schema = useMemo(() => buildSchema(cfg, t), [cfg, t]);
+  const formFields = editingRow
+    ? (cfg.updateFields ?? cfg.createFields)
+    : cfg.createFields;
+  const schema = useMemo(
+    () => buildSchema(t, formFields),
+    [t, formFields]
+  );
   const form = useForm<FormValues>({
     resolver: zodResolver(schema) as unknown as Resolver<FormValues>,
     defaultValues: {},
@@ -564,6 +592,69 @@ export function ResourceView({
     },
   });
 
+  const updateMutation = useMutation({
+    mutationFn: ({ id, body }: { id: number | string; body: Row }) =>
+      api.update(slug, id, body, token),
+    onSuccess: () => {
+      push("success", t.resource.updated);
+      setFormOpen(false);
+      setEditingRow(null);
+      setFormError(null);
+      form.reset();
+      void queryClient.invalidateQueries({ queryKey: ["entity", slug] });
+    },
+    onError: (error) => {
+      setFormError(error instanceof ApiError ? error.message : t.common.error);
+    },
+  });
+
+  const transitionMutation = useMutation({
+    mutationFn: ({
+      id,
+      estado,
+      motivo,
+    }: {
+      id: number | string;
+      estado: string;
+      motivo: string;
+    }) =>
+      apiRequest("/api/v1/pagos/" + id + "/estado", {
+        method: "POST",
+        body: { estado, motivo },
+        token,
+      }),
+    onSuccess: () => {
+      push("success", t.resource.statusUpdated);
+      setTransitionRow(null);
+      setTransitionStatus("");
+      setTransitionReason("");
+      void queryClient.invalidateQueries({ queryKey: ["entity", "pagos"] });
+      void queryClient.invalidateQueries({ queryKey: ["entity", "pagos-eventos"] });
+      void queryClient.invalidateQueries({ queryKey: ["entity", "auditorias-eventos"] });
+    },
+    onError: (error) => {
+      push("error", error instanceof ApiError ? error.message : t.common.error);
+    },
+  });
+
+  const revokeInvitationMutation = useMutation({
+    mutationFn: (id: number | string) =>
+      apiRequest("/api/v1/invitaciones/" + id + "/revocar", {
+        method: "POST",
+        token,
+      }),
+    onSuccess: () => {
+      push("success", t.resource.invitationRevoked);
+      setRevokingRow(null);
+      void queryClient.invalidateQueries({ queryKey: ["entity", "invitaciones"] });
+      void queryClient.invalidateQueries({ queryKey: ["entity", "credenciales-qr"] });
+      void queryClient.invalidateQueries({ queryKey: ["entity", "auditorias-eventos"] });
+    },
+    onError: (error) => {
+      push("error", error instanceof ApiError ? error.message : t.common.error);
+    },
+  });
+
   /* ---------- compartir QR (invitaciones) ---------- */
   const shareMutation = useMutation({
     mutationFn: (id: number | string) =>
@@ -601,9 +692,13 @@ export function ResourceView({
   }
 
   function openCreate() {
+    setEditingRow(null);
     const initial: FormValues = {};
     for (const field of cfg.createFields) {
       initial[field.key] = field.type === "boolean" ? false : "";
+    }
+    if (slug === "pagos" && usuario?.usuario_id != null) {
+      initial.reportado_por = String(usuario.usuario_id);
     }
     if (parentFilter) {
       initial[parentFilter.key] = String(parentFilter.value ?? "");
@@ -621,9 +716,42 @@ export function ResourceView({
     setFormOpen(true);
   }
 
+  function openEdit(row: Row) {
+    const fields = cfg.updateFields ?? cfg.createFields;
+    const initial: FormValues = {};
+    for (const field of fields) {
+      const value = row[field.key];
+      if (field.type === "boolean") {
+        initial[field.key] = Boolean(value);
+      } else if (field.type === "json" && value != null) {
+        initial[field.key] =
+          typeof value === "string" ? value : JSON.stringify(value);
+      } else if (field.type === "date" && value != null) {
+        initial[field.key] = str(value).slice(0, 10);
+      } else {
+        initial[field.key] = str(value);
+      }
+    }
+    setEditingRow(row);
+    form.reset(initial);
+    setFormError(null);
+    setSelectedDocumentFile(null);
+    setCreateFormKey((key) => key + 1);
+    setFormOpen(true);
+  }
+
+  function openPaymentTransition(row: Row) {
+    const currentStatus = str(row.estado);
+    const nextStatuses = PAYMENT_TRANSITIONS[currentStatus] ?? [];
+    if (nextStatuses.length === 0) return;
+    setTransitionRow(row);
+    setTransitionStatus(nextStatuses[0]);
+    setTransitionReason("");
+  }
+
   function onSubmit(values: FormValues) {
     const body: Row = {};
-    for (const field of cfg.createFields) {
+    for (const field of formFields) {
       const value = values[field.key];
       if (field.type === "boolean") {
         body[field.key] = Boolean(value);
@@ -641,6 +769,13 @@ export function ResourceView({
       } else {
         body[field.key] = value;
       }
+    }
+    if (editingRow) {
+      const id = editingRow[cfg.idKey];
+      if (id != null) {
+        updateMutation.mutate({ id: id as number | string, body });
+      }
+      return;
     }
     createMutation.mutate(body);
   }
@@ -711,8 +846,18 @@ export function ResourceView({
   const offline = queryError instanceof ApiError && queryError.isNetwork;
 
   const canDelete = !cfg.immutable && !cfg.readOnly;
+  const canEdit =
+    !cfg.readOnly && (cfg.updateFields ?? cfg.createFields).length > 0;
   const canShare = cfg.slug === "invitaciones" && can("credenciales-qr");
-  const hasActions = canDelete || visibleDetailTabs.length > 0 || canShare;
+  const canTransitionPayment = cfg.slug === "pagos";
+  const canRevokeInvitation = cfg.slug === "invitaciones";
+  const hasActions =
+    canDelete ||
+    canEdit ||
+    canTransitionPayment ||
+    canRevokeInvitation ||
+    visibleDetailTabs.length > 0 ||
+    canShare;
 
   const detailTabsItems: TabItem[] = detailRow
     ? visibleDetailTabs.map((tab) => ({
@@ -732,6 +877,130 @@ export function ResourceView({
         ),
       }))
     : [];
+
+  function ticketStatusLabel(status: string) {
+    const labels: Record<string, [string, string]> = {
+      abierto: ["Abierto", "Open"],
+      en_proceso: ["En proceso", "In progress"],
+      resuelto: ["Resuelto", "Resolved"],
+      cerrado: ["Cerrado", "Closed"],
+    };
+    return labels[status]?.[lang === "es" ? 0 : 1] ?? status;
+  }
+
+  function moveTicket(row: Row, nextStatus: string) {
+    if (str(row.estado) === nextStatus) return;
+    const id = row[cfg.idKey];
+    if (id != null) {
+      updateMutation.mutate({ id: id as number | string, body: { estado: nextStatus } });
+    }
+  }
+
+  function renderTicketBoard() {
+    if (slug !== "tickets") return null;
+
+    return (
+      <section aria-label={t.resource.board} className="overflow-x-auto pb-2">
+        <div className="grid min-w-[920px] grid-cols-4 gap-4">
+          {TICKET_STATUSES.map((status) => {
+            const tickets = filtered.filter((row) => str(row.estado) === status);
+            return (
+              <div
+                key={status}
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  const ticketId = draggingTicketId ?? event.dataTransfer.getData("text/ticket-id");
+                  const row = filtered.find(
+                    (item) => String(item[cfg.idKey]) === ticketId
+                  );
+                  if (row) moveTicket(row, status);
+                  setDraggingTicketId(null);
+                }}
+                className="min-h-64 rounded-card border border-brand-200 bg-surface/70 p-3"
+              >
+                <div className="mb-3 flex items-center justify-between">
+                  <h2 className="text-label font-bold text-brand-900">
+                    {ticketStatusLabel(status)}
+                  </h2>
+                  <span className="rounded-full bg-white px-2.5 py-1 text-caption font-bold text-slate-brand">
+                    {tickets.length}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-3">
+                  {tickets.length === 0 ? (
+                    <p className="rounded-button border border-dashed border-brand-200 p-4 text-center text-caption text-slate-brand">
+                      {t.resource.boardEmpty}
+                    </p>
+                  ) : (
+                    tickets.map((row) => (
+                      <article
+                        key={String(row[cfg.idKey])}
+                        draggable
+                        onDragStart={(event) => {
+                          const id = String(row[cfg.idKey]);
+                          setDraggingTicketId(id);
+                          event.dataTransfer.effectAllowed = "move";
+                          event.dataTransfer.setData("text/ticket-id", id);
+                        }}
+                        onDragEnd={() => setDraggingTicketId(null)}
+                        className={
+                          "cursor-grab rounded-card border border-brand-200 bg-white p-4 shadow-sm transition hover:border-brand-500 hover:shadow-md " +
+                          (updateMutation.isPending ? "opacity-60" : "")
+                        }
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="text-label font-bold text-brand-900">
+                            {str(row.titulo)}
+                          </h3>
+                          {row.prioridad != null && (
+                            <Badge value={String(row.prioridad)} />
+                          )}
+                        </div>
+                        {row.descripcion != null && str(row.descripcion) !== "" && (
+                          <p className="mt-2 line-clamp-3 text-caption leading-relaxed text-slate-brand">
+                            {str(row.descripcion)}
+                          </p>
+                        )}
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-brand-100 pt-3">
+                          <span className="text-caption text-slate-brand">
+                            #{String(row[cfg.idKey])}
+                          </span>
+                          <div className="flex gap-1">
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => openEdit(row)}
+                                className="rounded-button px-2 py-1 text-caption font-semibold text-brand-700 hover:bg-brand-50"
+                              >
+                                {t.common.edit}
+                              </button>
+                            )}
+                            {visibleDetailTabs.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDetailRow(row);
+                                  setActiveDetailTab(visibleDetailTabs[0].slug);
+                                }}
+                                className="rounded-button px-2 py-1 text-caption font-semibold text-brand-700 hover:bg-brand-50"
+                              >
+                                {t.resource.detail}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </article>
+                    ))
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -783,19 +1052,54 @@ export function ResourceView({
         />
       ) : (
         <>
-          <DataTable
-            columns={columns}
-            rows={pageRows}
-            rowKey={(row, index) => String(row[cfg.idKey] ?? index)}
-            loading={dataQuery.isPending}
-            emptyMessage={t.common.empty}
-            caption={entityLabel}
-            actionsLabel={t.resource.actions}
-            actions={
-              !hasActions
-                ? undefined
-                : (row) => (
+          {slug === "tickets" ? (
+            renderTicketBoard()
+          ) : (
+            <DataTable
+              columns={columns}
+              rows={pageRows}
+              rowKey={(row, index) => String(row[cfg.idKey] ?? index)}
+              loading={dataQuery.isPending}
+              emptyMessage={t.common.empty}
+              caption={entityLabel}
+              actionsLabel={t.resource.actions}
+              actions={
+                !hasActions
+                  ? undefined
+                  : (row) => (
                     <div className="flex items-center justify-end gap-1">
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => openEdit(row)}
+                          className="inline-flex items-center gap-1 rounded-button px-3 py-1.5 text-caption font-semibold text-brand-700 transition hover:bg-brand-50"
+                        >
+                          <Pencil className="size-3.5" aria-hidden />
+                          {t.common.edit}
+                        </button>
+                      )}
+                      {canTransitionPayment &&
+                        (PAYMENT_TRANSITIONS[str(row.estado)] ?? []).length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => openPaymentTransition(row)}
+                            className="inline-flex items-center gap-1 rounded-button px-3 py-1.5 text-caption font-semibold text-brand-700 transition hover:bg-brand-50"
+                          >
+                            <ArrowRightLeft className="size-3.5" aria-hidden />
+                            {t.resource.changeStatus}
+                          </button>
+                        )}
+                      {canRevokeInvitation && str(row.estado) === "vigente" && (
+                        <button
+                          type="button"
+                          onClick={() => setRevokingRow(row)}
+                          disabled={revokeInvitationMutation.isPending}
+                          className="inline-flex items-center gap-1 rounded-button px-3 py-1.5 text-caption font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-60"
+                        >
+                          <XCircle className="size-3.5" aria-hidden />
+                          {t.resource.revoke}
+                        </button>
+                      )}
                       {visibleDetailTabs.length > 0 && (
                         <button
                           type="button"
@@ -828,16 +1132,19 @@ export function ResourceView({
                         </button>
                       )}
                     </div>
-                  )
-            }
-          />
-          <Pagination
-            page={currentPage}
-            pageCount={pageCount}
-            onPageChange={setPage}
-            total={filtered.length}
-            pageSize={PAGE_SIZE}
-          />
+                    )
+              }
+            />
+          )}
+          {slug !== "tickets" && (
+            <Pagination
+              page={currentPage}
+              pageCount={pageCount}
+              onPageChange={setPage}
+              total={filtered.length}
+              pageSize={PAGE_SIZE}
+            />
+          )}
         </>
       )}
 
@@ -845,23 +1152,27 @@ export function ResourceView({
       <Dialog
         open={formOpen}
         onClose={() => setFormOpen(false)}
-        title={t.resource.createTitle + " · " + entityLabel}
-        dismissible={!createMutation.isPending}
+        title={
+          (editingRow ? t.resource.editTitle : t.resource.createTitle) +
+          " · " +
+          entityLabel
+        }
+        dismissible={!createMutation.isPending && !updateMutation.isPending}
         footer={
           <>
             <Button
               variant="secondary"
               onClick={() => setFormOpen(false)}
-              disabled={createMutation.isPending}
+              disabled={createMutation.isPending || updateMutation.isPending}
             >
               {t.common.cancel}
             </Button>
             <Button
               type="submit"
               form="entity-create-form"
-              loading={createMutation.isPending}
+              loading={createMutation.isPending || updateMutation.isPending}
             >
-              {t.common.create}
+              {editingRow ? t.common.save : t.common.create}
             </Button>
           </>
         }
@@ -877,7 +1188,7 @@ export function ResourceView({
           className="grid grid-cols-1 gap-4 sm:grid-cols-2"
           noValidate
         >
-          {cfg.createFields.map((field) => {
+          {formFields.map((field) => {
             const error = form.formState.errors[field.key]?.message as
               | string
               | undefined;
@@ -1018,6 +1329,69 @@ export function ResourceView({
         </form>
       </Dialog>
 
+      <Dialog
+        open={transitionRow !== null}
+        onClose={() => setTransitionRow(null)}
+        title={t.resource.changeStatus + " · " + entityLabel}
+        dismissible={!transitionMutation.isPending}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => setTransitionRow(null)}
+              disabled={transitionMutation.isPending}
+            >
+              {t.common.cancel}
+            </Button>
+            <Button
+              loading={transitionMutation.isPending}
+              disabled={
+                !transitionStatus ||
+                (transitionStatus === "rechazado" && !transitionReason.trim())
+              }
+              onClick={() => {
+                const id = transitionRow?.[cfg.idKey];
+                if (id == null) return;
+                transitionMutation.mutate({
+                  id: id as number | string,
+                  estado: transitionStatus,
+                  motivo: transitionReason.trim(),
+                });
+              }}
+            >
+              {t.common.save}
+            </Button>
+          </>
+        }
+      >
+        {transitionRow && (
+          <div className="flex flex-col gap-4">
+            <p className="text-caption text-slate-brand">
+              {t.resource.currentStatus}: {str(transitionRow.estado)}
+            </p>
+            <Select
+              label={t.fields.estado_nuevo}
+              options={(PAYMENT_TRANSITIONS[str(transitionRow.estado)] ?? []).map(
+                (estado) => ({ value: estado, label: estado })
+              )}
+              value={transitionStatus}
+              onChange={(event) => setTransitionStatus(event.target.value)}
+            />
+            <Input
+              label={t.fields.motivo}
+              value={transitionReason}
+              onChange={(event) => setTransitionReason(event.target.value)}
+              required={transitionStatus === "rechazado"}
+              hint={
+                transitionStatus === "rechazado"
+                  ? t.resource.rejectionReasonRequired
+                  : undefined
+              }
+            />
+          </div>
+        )}
+      </Dialog>
+
       {/* Confirmacion de borrado */}
       <ConfirmDialog
         open={deletingRow !== null}
@@ -1032,27 +1406,34 @@ export function ResourceView({
         danger
         loading={deleteMutation.isPending}
       />
-      {/* Panel maestro-detalle: bitacoras y subtablas del registro */}
-      <Drawer
+      <ConfirmDialog
+        open={revokingRow !== null}
+        onClose={() => setRevokingRow(null)}
+        onConfirm={() => {
+          const id = revokingRow?.[cfg.idKey];
+          if (id != null) {
+            revokeInvitationMutation.mutate(id as number | string);
+          }
+        }}
+        title={t.resource.revoke + " · " + entityLabel}
+        message={t.resource.confirmRevokeInvitation}
+        confirmLabel={t.resource.revoke}
+        danger
+        loading={revokeInvitationMutation.isPending}
+      />
+      {/* Panel maestro-detalle reutilizable: bitacoras y subtablas del registro */}
+      <DetailModal
         open={detailRow !== null}
         onClose={() => setDetailRow(null)}
         title={
           entityLabel +
           (detailRow?.[cfg.idKey] != null ? ` #${String(detailRow[cfg.idKey])}` : "")
         }
-        className="w-[46rem] max-w-[95vw]"
-      >
-        <div className="p-4">
-          {detailTabsItems.length > 0 && (
-            <Tabs
-              tabs={detailTabsItems}
-              activeId={activeDetailTab || detailTabsItems[0].id}
-              onChange={setActiveDetailTab}
-              label={t.resource.detailTabs}
-            />
-          )}
-        </div>
-      </Drawer>
+        tabs={detailTabsItems}
+        activeTab={activeDetailTab}
+        onTabChange={setActiveDetailTab}
+        tabsLabel={t.resource.detailTabs}
+      />
 
       {/* Compartir pase QR de la invitacion (WhatsApp) */}
       <Dialog

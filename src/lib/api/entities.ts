@@ -452,6 +452,8 @@ export type EntityCfg = {
   columns: ColumnCfg[];
   /** Campos escribiles: allowlist del API (handlers.go). */
   createFields: FieldCfg[];
+  /** Campos editables por el operador; omitido conserva el formulario completo. */
+  updateFields?: FieldCfg[];
   /** Si true, la entidad es append-only (no permite borrado). */
   immutable?: boolean;
   /** Si true, los registros se generan automaticamente en servidor (solo lectura en UI). */
@@ -491,7 +493,6 @@ const FRECUENCIA = ["mensual", "bimestral", "trimestral", "semestral", "anual"];
 const TIPO_VISITANTE = ["particular", "proveedor", "servicio", "delivery"];
 const TIPO_IDENTIFICACION_VISITANTE = ["CI", "RUC", "PAS", "CE"];
 const TIPO_INVITACION = ["puntual", "recurrente", "evento"];
-const ESTADO_INVITACION = ["vigente", "utilizada", "vencida", "cancelada"];
 const ESTADO_CREDENCIAL = ["activo", "agotado", "vencido", "revocado"];
 const TIPO_PUNTO_ACCESO = ["garita", "porton", "vehicular", "peatonal"];
 const ESTADO_SESION = ["activa", "cerrada"];
@@ -638,6 +639,15 @@ export const ENTITIES: Record<string, EntityCfg> = {
   unidades: {
     slug: "unidades",
     idKey: "unidad_id",
+    detailTabs: [
+      { slug: "relaciones-unidad", foreignKey: "unidad_id" },
+      { slug: "cargos", foreignKey: "unidad_id" },
+      { slug: "pagos", foreignKey: "unidad_id" },
+      { slug: "invitaciones", foreignKey: "unidad_id" },
+      { slug: "eventos-de-acceso", foreignKey: "unidad_id" },
+      { slug: "documentos", foreignKey: "unidad_id" },
+      { slug: "tickets", foreignKey: "unidad_id" },
+    ],
     columns: [
       { key: "unidad_id", kind: "number" },
       { key: "nombre" },
@@ -1054,6 +1064,8 @@ export const ENTITIES: Record<string, EntityCfg> = {
   cargos: {
     slug: "cargos",
     idKey: "cargo_id",
+    immutable: true,
+    updateFields: [],
     detailTabs: [{ slug: "ajustes-de-cargos", foreignKey: "cargo_id" }],
     columns: [
       { key: "cargo_id", kind: "number" },
@@ -1110,6 +1122,12 @@ export const ENTITIES: Record<string, EntityCfg> = {
   pagos: {
     slug: "pagos",
     idKey: "pago_id",
+    immutable: true,
+    updateFields: [
+      { key: "metodo_pago", type: "select", required: true, options: METODO_PAGO },
+      { key: "referencia", type: "text" },
+      { key: "fecha_pago", type: "date" },
+    ],
     detailTabs: [
       { slug: "asignaciones-pagos", foreignKey: "pago_id" },
       { slug: "pagos-eventos", foreignKey: "pago_id" },
@@ -1138,16 +1156,14 @@ export const ENTITIES: Record<string, EntityCfg> = {
       { key: "fecha_pago", type: "date" },
       { key: "fecha_reporte", type: "date", required: true },
       { key: "reportado_por", type: "relation", required: true },
-      { key: "estado", type: "select", required: true, options: ESTADO_PAGO_COBRANZA },
-      { key: "revisado_por", type: "relation" },
-      { key: "fecha_confirmacion", type: "date" },
-      { key: "motivo_rechazo", type: "text" },
-      { key: "reversa_de_id", type: "relation" },
+      { key: "estado", type: "select", required: true, options: ["reportado"] },
     ],
   },
   "creditos-unidades": {
     slug: "creditos-unidades",
     idKey: "credito_unidad_id",
+    immutable: true,
+    updateFields: [],
     columns: [
       { key: "credito_unidad_id", kind: "number" },
       { key: "unidad_id", kind: "relation" },
@@ -1170,6 +1186,8 @@ export const ENTITIES: Record<string, EntityCfg> = {
   "asignaciones-pagos": {
     slug: "asignaciones-pagos",
     idKey: "asignacion_pago_id",
+    immutable: true,
+    updateFields: [],
     columns: [
       { key: "asignacion_pago_id", kind: "number" },
       { key: "pago_id", kind: "relation" },
@@ -1192,6 +1210,8 @@ export const ENTITIES: Record<string, EntityCfg> = {
   "pagos-eventos": {
     slug: "pagos-eventos",
     idKey: "pago_evento_id",
+    immutable: true,
+    readOnly: true,
     columns: [
       { key: "pago_evento_id", kind: "number" },
       { key: "pago_id", kind: "relation" },
@@ -1249,6 +1269,8 @@ export const ENTITIES: Record<string, EntityCfg> = {
   invitaciones: {
     slug: "invitaciones",
     idKey: "invitacion_id",
+    immutable: true,
+    updateFields: [],
     detailTabs: [{ slug: "credenciales-qr", foreignKey: "invitacion_id" }],
     columns: [
       { key: "invitacion_id", kind: "number" },
@@ -1284,15 +1306,15 @@ export const ENTITIES: Record<string, EntityCfg> = {
         key: "estado",
         type: "select",
         required: true,
-        options: ESTADO_INVITACION,
+        options: ["vigente"],
       },
-      { key: "cancelada_en", type: "date" },
-      { key: "cancelada_por", type: "relation" },
     ],
   },
   "credenciales-qr": {
     slug: "credenciales-qr",
     idKey: "credencial_qr_id",
+    immutable: true,
+    readOnly: true,
     columns: [
       { key: "credencial_qr_id", kind: "number" },
       { key: "invitacion_id", kind: "relation" },
@@ -1476,6 +1498,8 @@ export const ENTITIES: Record<string, EntityCfg> = {
   "eventos-de-acceso": {
     slug: "eventos-de-acceso",
     idKey: "evento_acceso_id",
+    immutable: true,
+    readOnly: true,
     detailTabs: [{ slug: "media-acceso", foreignKey: "evento_acceso_id" }],
     columns: [
       { key: "evento_acceso_id", kind: "number" },
@@ -1578,6 +1602,7 @@ export const ENTITIES: Record<string, EntityCfg> = {
   adjuntos: {
     slug: "adjuntos",
     idKey: "adjunto_id",
+    updateFields: [],
     columns: [
       { key: "adjunto_id", kind: "number" },
       { key: "storage_path" },
