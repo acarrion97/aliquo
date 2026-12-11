@@ -124,6 +124,22 @@ const COMUNICACIONES_SCREENS = [
   "consentimientos-notificaciones",
 ] as const;
 
+/** Invitaciones que el residente puede gestionar desde su portal. */
+const RESIDENTE_ACCESS_SCREENS = [
+  "invitaciones",
+  "credenciales-qr",
+  "cupos-invitaciones",
+] as const;
+
+/** Expediente y solicitudes disponibles al propietario/inquilino. */
+const RESIDENTE_SOPORTE_SCREENS = [
+  "documentos",
+  "adjuntos",
+  "permisos-documentos",
+  "tickets",
+  "adjuntos-tickets",
+] as const;
+
 const ENTITY_ACCESS: Record<RoleCode, readonly string[]> = {
   // Superadmin: gestion de clientes SaaS y salud de modulos (04).
   superadmin: ALL_SCREENS,
@@ -137,9 +153,9 @@ const ENTITY_ACCESS: Record<RoleCode, readonly string[]> = {
   tesoreria: [...COBRANZAS_SCREENS, ...COMUNICACIONES_SCREENS],
   // Directiva: indicadores e informes; solo lectura (04) -> M05 pendiente.
   directiva: [],
-  // Residentes: portal M06 pendiente; sus unidades no son pantallas CRUD.
-  propietario: [],
-  inquilino: [],
+  // Residentes: invitados QR y su expediente/soporte comunitario.
+  propietario: [...RESIDENTE_ACCESS_SCREENS, ...RESIDENTE_SOPORTE_SCREENS],
+  inquilino: [...RESIDENTE_ACCESS_SCREENS, ...RESIDENTE_SOPORTE_SCREENS],
   // Guardia: garita y bitacora de Access (04); nunca datos financieros,
   // cupos ni administracion (prohibicion explicita del perfil).
   guardia: GUARDIA_ACCESS_SCREENS,
@@ -153,9 +169,14 @@ export function canAccessEntity(slug: string, role: RoleCode): boolean {
 
 /** Secciones de navegacion con las pantallas visibles para el rol. */
 export function visibleSections(role: RoleCode): NavSection[] {
+  const used = new Set<string>();
   return NAV_SECTIONS.map((section) => ({
     ...section,
-    slugs: section.slugs.filter((slug) => canAccessEntity(slug, role)),
+    slugs: section.slugs.filter((slug) => {
+      if (used.has(slug) || !canAccessEntity(slug, role)) return false;
+      used.add(slug);
+      return true;
+    }),
   })).filter((section) => section.slugs.length > 0);
 }
 

@@ -176,45 +176,12 @@ export default function DashboardPage() {
           </section>
         )}
 
-        {!noMembership && (
-          <section>
-            <h2 className="text-title font-bold text-brand-900">
-              {t.dashboard.sectionsTitle}
-            </h2>
-            {sections.length === 0 ? (
-              <div className="mt-4">
-                <ScreenState
-                  variant="pending"
-                  title={t.states.pending}
-                  message={t.nav.pendingModules}
-                />
-              </div>
-            ) : (
-              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {sections.map((section) => (
-                  <div
-                    key={section.labelKey}
-                    className="rounded-card border border-white/80 bg-white/90 p-5 shadow-sm backdrop-blur-md"
-                  >
-                    <h3 className="text-label font-bold tracking-wide text-brand-700 uppercase">
-                      {t.nav[section.labelKey]}
-                    </h3>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {section.slugs.map((slug) => (
-                        <Link
-                          key={slug}
-                          href={"/dashboard/" + slug}
-                          className="rounded-button bg-surface px-3 py-2 text-label font-medium text-brand-900 transition hover:bg-brand-200"
-                        >
-                          {t.entities[slug as keyof typeof t.entities] ?? slug}
-                        </Link>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+        {!noMembership && sections.length === 0 && (
+          <ScreenState
+            variant="pending"
+            title={t.states.pending}
+            message={t.nav.pendingModules}
+          />
         )}
       </div>
     </>

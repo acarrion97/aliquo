@@ -53,6 +53,32 @@ import {
 type Row = Record<string, unknown>;
 type FormValues = Record<string, string | boolean>;
 type SelectOption = { value: string; label: string };
+type PersonFormField = {
+  key: string;
+  type: EntityCfg["createFields"][number]["type"];
+  required?: boolean;
+};
+type PersonDraft = {
+  fieldKey: FieldKey;
+  body: Row;
+  id?: number | string;
+};
+
+const PERSON_FORM_PREFIX = "__person__";
+
+function personValueKey(relationKey: FieldKey, fieldKey: FieldKey): string {
+  return `${PERSON_FORM_PREFIX}${relationKey}__${fieldKey}`;
+}
+
+function isPersonRelation(field: { key: FieldKey; type: string }): boolean {
+  return (
+    field.type === "relation" && RELATIONS[field.key]?.entity === "personas"
+  );
+}
+
+function personRelationFields(fields: EntityCfg["createFields"]) {
+  return fields.filter(isPersonRelation);
+}
 
 const PAGE_SIZE = 25;
 const PAYMENT_TRANSITIONS: Record<string, string[]> = {
@@ -89,11 +115,23 @@ function str(value: unknown): string {
  */
 function buildSchema(
   t: Dict,
-  fields: EntityCfg["createFields"]
-): z.ZodObject<Record<string, z.ZodType>> {
+  fields: EntityCfg["createFields"],
+  personRelations: EntityCfg["createFields"]
+) {
   const shape: Record<string, z.ZodType> = {};
 
-  for (const field of fields) {
+  const schemaFields: PersonFormField[] = [
+    ...fields.filter((field) => !isPersonRelation(field)),
+    ...personRelations.flatMap((relation) =>
+      ENTITIES.personas.createFields.map((field) => ({
+        ...field,
+        key: personValueKey(relation.key, field.key),
+        required: relation.required ? field.required : false,
+      }))
+    ),
+  ];
+
+  for (const field of schemaFields) {
     if (field.type === "boolean") {
       shape[field.key] = z.boolean();
       continue;
@@ -124,7 +162,29 @@ function buildSchema(
     });
   }
 
-  return z.object(shape);
+  return z.object(shape).superRefine((values, ctx) => {
+    for (const relation of personRelations) {
+      if (relation.required) continue;
+      const personFields = ENTITIES.personas.createFields;
+      const hasAnyValue = personFields.some(
+        (field) =>
+          field.key !== "empresa_id" &&
+          values[personValueKey(relation.key, field.key)] !== ""
+      );
+      if (!hasAnyValue) continue;
+
+      for (const field of personFields) {
+        const key = personValueKey(relation.key, field.key);
+        if (field.required && !values[key]) {
+          ctx.addIssue({
+            code: "custom",
+            message: t.validation.required,
+            path: [key],
+          });
+        }
+      }
+    }
+  });
 }
 
 type ParentFilter = {
@@ -202,6 +262,15 @@ export function ResourceView({
         if (rel) slugs.add(rel.entity);
       }
     }
+    if (
+      cfg.createFields.some(
+        (field) =>
+          (field.type === "relation" || field.type === "adjunto") &&
+          RELATIONS[field.key]?.entity === "personas"
+      )
+    ) {
+      slugs.add("empresas");
+    }
     return Array.from(slugs);
   }, [cfg]);
 
@@ -277,9 +346,13 @@ export function ResourceView({
   const formFields = editingRow
     ? (cfg.updateFields ?? cfg.createFields)
     : cfg.createFields;
+  const personFields = useMemo(
+    () => personRelationFields(formFields),
+    [formFields]
+  );
   const schema = useMemo(
-    () => buildSchema(t, formFields),
-    [t, formFields]
+    () => buildSchema(t, formFields, personFields),
+    [t, formFields, personFields]
   );
   const form = useForm<FormValues>({
     resolver: zodResolver(schema) as unknown as Resolver<FormValues>,
@@ -292,7 +365,6 @@ export function ResourceView({
     control: form.control,
     name: "comunidad_id",
   });
-  const watchedPersona = useWatch({ control: form.control, name: "persona_id" });
   const watchedUnidad = useWatch({ control: form.control, name: "unidad_id" });
   const watchedSuscripcion = useWatch({
     control: form.control,
@@ -312,14 +384,65 @@ export function ResourceView({
   });
   const relations = dataQuery.data?.relations;
 
-  /* Relaciones cruzadas: al cambiar el padre se limpia el hijo; al elegir el
-     hijo se autocompleta el padre (misma UX que la version anterior). */
+  /* El perfil embebido hereda la empresa del formulario o de la comunidad. */
   useEffect(() => {
-    if (!formOpen) return;
-    if (form.getValues("empresa_id") !== watchedEmpresa) {
-      form.setValue("persona_id", "");
+    if (!formOpen || personFields.length === 0) return;
+    const selectedCommunity = (relations?.comunidades ?? []).find(
+      (community) =>
+        String(community.comunidad_id) ===
+        String(form.getValues("comunidad_id") ?? "")
+    );
+    const companyId = form.getValues("empresa_id") ?? selectedCommunity?.empresa_id;
+    for (const relation of personFields) {
+      const key = personValueKey(relation.key, "empresa_id");
+      if (companyId != null) {
+        form.setValue(key, String(companyId), {
+          shouldDirty: false,
+          shouldValidate: true,
+        });
+      } else if (watchedEmpresa || watchedComunidad) {
+        form.setValue(key, "", { shouldDirty: false });
+      }
     }
-  }, [watchedEmpresa, formOpen, form]);
+  }, [
+    watchedEmpresa,
+    watchedComunidad,
+    formOpen,
+    personFields,
+    relations,
+    form,
+  ]);
+
+  useEffect(() => {
+    if (!formOpen || personFields.length === 0) return;
+    for (const relation of personFields) {
+      for (const field of ENTITIES.personas.createFields) {
+        const key = personValueKey(relation.key, field.key);
+        if (form.getValues(key) === undefined) {
+          form.setValue(key, field.type === "boolean" ? false : "");
+        }
+      }
+    }
+  }, [formOpen, personFields, form]);
+
+  useEffect(() => {
+    if (!formOpen || !editingRow || personFields.length === 0) return;
+    for (const relation of personFields) {
+      const personId = editingRow[relation.key];
+      if (personId == null) continue;
+      const person = (relations?.personas ?? []).find(
+        (item) => String(item.persona_id) === String(personId)
+      );
+      if (!person) continue;
+      for (const field of ENTITIES.personas.createFields) {
+        const key = personValueKey(relation.key, field.key);
+        form.setValue(key, str(person[field.key]), {
+          shouldDirty: false,
+          shouldValidate: false,
+        });
+      }
+    }
+  }, [formOpen, editingRow, personFields, relations, form]);
 
   useEffect(() => {
     if (!formOpen) return;
@@ -327,17 +450,6 @@ export function ResourceView({
       form.setValue("unidad_id", "");
     }
   }, [watchedComunidad, formOpen, form]);
-
-  useEffect(() => {
-    if (!formOpen || !watchedPersona) return;
-    if (form.getValues("empresa_id")) return;
-    const persona = (relations?.personas ?? []).find(
-      (p) => String(p.persona_id) === String(watchedPersona)
-    );
-    if (persona?.empresa_id != null) {
-      form.setValue("empresa_id", String(persona.empresa_id));
-    }
-  }, [watchedPersona, formOpen, relations, form]);
 
   useEffect(() => {
     if (!formOpen || !watchedUnidad) return;
@@ -478,12 +590,20 @@ export function ResourceView({
   }
 
   const createMutation = useMutation({
-    mutationFn: async (body: Row) => {
+    mutationFn: async ({
+      body,
+      personDrafts,
+    }: {
+      body: Row;
+      personDrafts: PersonDraft[];
+    }) => {
       // El alta de un adjunto de ticket sube el archivo y crea el registro
       // "adjuntos" en el mismo guardado: no se elige un adjunto existente.
       const linkToTicket = slug === "adjuntos-tickets";
+      const payload = { ...body };
       let uploadedPath: string | null = null;
       let createdAdjuntoId: number | null = null;
+      const createdPersonIds: Array<number | string> = [];
 
       if (slug === "adjuntos" || linkToTicket) {
         if (!selectedDocumentFile) {
@@ -501,15 +621,25 @@ export function ResourceView({
       }
 
       try {
+        for (const draft of personDrafts) {
+          const created = await api.create("personas", draft.body, token);
+          const person = (created.data as Row | undefined) ?? undefined;
+          if (person?.persona_id == null) {
+            throw new Error(t.common.error);
+          }
+          createdPersonIds.push(person.persona_id as number | string);
+          payload[draft.fieldKey] = Number(person.persona_id);
+        }
+
         if (linkToTicket) {
           const created = await api.create(
             "adjuntos",
             {
-              storage_path: body.storage_path,
-              mime_type: body.mime_type,
-              tamanio: Number(body.tamanio),
-              checksum: body.checksum,
-              comunidad_id: body.comunidad_id,
+              storage_path: payload.storage_path,
+              mime_type: payload.mime_type,
+              tamanio: Number(payload.tamanio),
+              checksum: payload.checksum,
+              comunidad_id: payload.comunidad_id,
               // Metadatos de gestion que el formulario no pregunta: el
               // archivo acaba de llegar y aun no ha sido escaneado.
               estado_escaneo: "pendiente",
@@ -527,14 +657,14 @@ export function ResourceView({
           createdAdjuntoId = adjuntoId;
           // El enlace al ticket solo lleva ids: los campos del archivo ya
           // se consumieron al crear el registro adjuntos.
-          delete body.storage_path;
-          delete body.mime_type;
-          delete body.tamanio;
-          delete body.checksum;
-          body.adjunto_id = adjuntoId;
+          delete payload.storage_path;
+          delete payload.mime_type;
+          delete payload.tamanio;
+          delete payload.checksum;
+          payload.adjunto_id = adjuntoId;
         }
 
-        return await api.create(slug, body, token);
+        return await api.create(slug, payload, token);
       } catch (error) {
         // Limpieza a la inversa: primero el registro y luego el fichero.
         const cleanup: string[] = [];
@@ -543,6 +673,13 @@ export function ResourceView({
             await api.remove("adjuntos", createdAdjuntoId, token);
           } catch {
             cleanup.push(t.adjunto.cleanupRecordError);
+          }
+        }
+        for (const personId of createdPersonIds.reverse()) {
+          try {
+            await api.remove("personas", Number(personId), token);
+          } catch {
+            cleanup.push(t.resource.cleanupPersonError);
           }
         }
         if (uploadedPath) {
@@ -567,6 +704,9 @@ export function ResourceView({
       setSelectedDocumentFile(null);
       form.reset();
       void queryClient.invalidateQueries({ queryKey: ["entity", slug] });
+      if (personFields.length > 0) {
+        void queryClient.invalidateQueries({ queryKey: ["entity", "personas"] });
+      }
       if (slug === "adjuntos-tickets") {
         // El alta crea ademas el registro "adjuntos" enlazado al ticket.
         void queryClient.invalidateQueries({ queryKey: ["entity", "adjuntos"] });
@@ -593,8 +733,48 @@ export function ResourceView({
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, body }: { id: number | string; body: Row }) =>
-      api.update(slug, id, body, token),
+    mutationFn: async ({
+      id,
+      body,
+      personDrafts = [],
+    }: {
+      id: number | string;
+      body: Row;
+      personDrafts?: PersonDraft[];
+    }) => {
+      const payload = { ...body };
+      const createdPersonIds: Array<number | string> = [];
+      try {
+        for (const draft of personDrafts) {
+          if (draft.id != null) {
+            await api.update("personas", draft.id, draft.body, token);
+          } else {
+            const created = await api.create("personas", draft.body, token);
+            const person = (created.data as Row | undefined) ?? undefined;
+            if (person?.persona_id == null) {
+              throw new Error(t.common.error);
+            }
+            createdPersonIds.push(person.persona_id as number | string);
+            payload[draft.fieldKey] = Number(person.persona_id);
+          }
+        }
+        return await api.update(slug, id, payload, token);
+      } catch (error) {
+        const cleanup: string[] = [];
+        for (const personId of createdPersonIds.reverse()) {
+          try {
+            await api.remove("personas", Number(personId), token);
+          } catch {
+            cleanup.push(t.resource.cleanupPersonError);
+          }
+        }
+        if (cleanup.length > 0) {
+          const message = error instanceof Error ? error.message : t.common.error;
+          throw new Error(`${message} — ${cleanup.join(" · ")}`);
+        }
+        throw error;
+      }
+    },
     onSuccess: () => {
       push("success", t.resource.updated);
       setFormOpen(false);
@@ -602,6 +782,9 @@ export function ResourceView({
       setFormError(null);
       form.reset();
       void queryClient.invalidateQueries({ queryKey: ["entity", slug] });
+      if (personFields.length > 0) {
+        void queryClient.invalidateQueries({ queryKey: ["entity", "personas"] });
+      }
     },
     onError: (error) => {
       setFormError(error instanceof ApiError ? error.message : t.common.error);
@@ -697,6 +880,12 @@ export function ResourceView({
     for (const field of cfg.createFields) {
       initial[field.key] = field.type === "boolean" ? false : "";
     }
+    for (const relation of personRelationFields(cfg.createFields)) {
+      for (const field of ENTITIES.personas.createFields) {
+        initial[personValueKey(relation.key, field.key)] =
+          field.type === "boolean" ? false : "";
+      }
+    }
     if (slug === "pagos" && usuario?.usuario_id != null) {
       initial.reportado_por = String(usuario.usuario_id);
     }
@@ -732,6 +921,17 @@ export function ResourceView({
         initial[field.key] = str(value);
       }
     }
+    for (const relation of personRelationFields(fields)) {
+      const personId = row[relation.key];
+      const person = (relations?.personas ?? []).find(
+        (item) => String(item.persona_id) === String(personId)
+      );
+      for (const field of ENTITIES.personas.createFields) {
+        initial[personValueKey(relation.key, field.key)] = person
+          ? str(person[field.key])
+          : "";
+      }
+    }
     setEditingRow(row);
     form.reset(initial);
     setFormError(null);
@@ -751,7 +951,11 @@ export function ResourceView({
 
   function onSubmit(values: FormValues) {
     const body: Row = {};
+    const personRelationKeys = new Set(
+      personFields.map((field) => field.key)
+    );
     for (const field of formFields) {
+      if (personRelationKeys.has(field.key)) continue;
       const value = values[field.key];
       if (field.type === "boolean") {
         body[field.key] = Boolean(value);
@@ -770,14 +974,64 @@ export function ResourceView({
         body[field.key] = value;
       }
     }
+
+    const personDrafts: PersonDraft[] = [];
+    for (const relation of personFields) {
+      const personBody: Row = {};
+      let hasPersonValue = false;
+      for (const field of ENTITIES.personas.createFields) {
+        const value = values[personValueKey(relation.key, field.key)];
+        if (value === "" || value === undefined || value === null) continue;
+        if (field.key !== "empresa_id") hasPersonValue = true;
+        personBody[field.key] =
+          field.type === "relation" || field.type === "number"
+            ? Number(value)
+            : value;
+      }
+
+      const existingId = editingRow?.[relation.key];
+      if (existingId != null) {
+        body[relation.key] = Number(existingId);
+        if (!hasPersonValue) continue;
+
+        const existingPerson = (relations?.personas ?? []).find(
+          (person) =>
+            String(person.persona_id) === String(existingId)
+        );
+        if (!existingPerson) {
+          setFormError(t.resource.personDataUnavailable);
+          return;
+        }
+        const changed = Object.entries(personBody).some(
+          ([key, value]) => String(existingPerson[key] ?? "") !== String(value)
+        );
+        if (changed) {
+          personDrafts.push({
+            fieldKey: relation.key,
+            id: existingId as number | string,
+            body: personBody,
+          });
+        }
+      } else if (hasPersonValue) {
+        personDrafts.push({ fieldKey: relation.key, body: personBody });
+      } else if (relation.required) {
+        setFormError(t.validation.required);
+        return;
+      }
+    }
+
     if (editingRow) {
       const id = editingRow[cfg.idKey];
       if (id != null) {
-        updateMutation.mutate({ id: id as number | string, body });
+        updateMutation.mutate({
+          id: id as number | string,
+          body,
+          personDrafts,
+        });
       }
       return;
     }
-    createMutation.mutate(body);
+    createMutation.mutate({ body, personDrafts });
   }
 
   /* ---------- celdas ---------- */
@@ -1280,6 +1534,120 @@ export function ResourceView({
                     })
                   }
                 />
+              );
+            }
+
+            if (isPersonRelation(field)) {
+              const selectedCommunity = (relations?.comunidades ?? []).find(
+                (community) =>
+                  String(community.comunidad_id) ===
+                  String(watchedFormValues.comunidad_id ?? "")
+              );
+              const parentCompany =
+                watchedFormValues.empresa_id || selectedCommunity?.empresa_id;
+              const inheritedCompanyId =
+                parentCompany == null ? "" : String(parentCompany);
+
+              return (
+                <section
+                  key={field.key}
+                  className="sm:col-span-2 rounded-card border border-brand-200 bg-white p-4"
+                >
+                  <h3 className="mb-1 text-label font-bold text-brand-900">
+                    {label}
+                  </h3>
+                  {!field.required && (
+                    <p className="mb-3 text-caption text-slate-brand">
+                      {t.resource.optionalPerson}
+                    </p>
+                  )}
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {ENTITIES.personas.createFields.map((personField) => {
+                      const key = personValueKey(field.key, personField.key);
+                      const personError = form.formState.errors[key]?.message as
+                        | string
+                        | undefined;
+                      const personLabel = t.fields[personField.key];
+
+                      if (
+                        personField.key === "empresa_id" &&
+                        inheritedCompanyId
+                      ) {
+                        return (
+                          <input
+                            key={key}
+                            type="hidden"
+                            value={inheritedCompanyId}
+                            {...form.register(key)}
+                          />
+                        );
+                      }
+
+                      if (personField.type === "select") {
+                        return (
+                          <Select
+                            key={key}
+                            label={personLabel}
+                            options={(personField.options ?? []).map(
+                              (option) => ({ value: option, label: option })
+                            )}
+                            placeholder={t.resource.selectOption}
+                            error={personError}
+                            disabled={
+                              createMutation.isPending ||
+                              updateMutation.isPending
+                            }
+                            {...form.register(key)}
+                          />
+                        );
+                      }
+
+                      if (personField.type === "relation") {
+                        const options = getRelationOptions(personField.key);
+                        return (
+                          <Select
+                            key={key}
+                            label={personLabel}
+                            options={options}
+                            placeholder={
+                              options.length === 0
+                                ? t.resource.noRelationOptions
+                                : t.resource.selectOption
+                            }
+                            error={personError}
+                            disabled={
+                              createMutation.isPending ||
+                              updateMutation.isPending
+                            }
+                            {...form.register(key)}
+                          />
+                        );
+                      }
+
+                      const inputType =
+                        personField.type === "number"
+                          ? "number"
+                          : personField.type === "email"
+                            ? "email"
+                            : personField.type === "date"
+                              ? "date"
+                              : "text";
+                      return (
+                        <Input
+                          key={key}
+                          label={personLabel}
+                          type={inputType}
+                          error={personError}
+                          disabled={
+                            createMutation.isPending ||
+                            updateMutation.isPending
+                          }
+                          {...form.register(key)}
+                        />
+                      );
+                    })}
+                  </div>
+                </section>
               );
             }
 

@@ -1887,7 +1887,6 @@ export type NavSection = {
     | "sectionCobranzas"
     | "sectionEstructura"
     | "sectionAcceso"
-    | "sectionOperacion"
     | "sectionAliquoAccess"
     | "sectionDocumentosSoporte"
     | "sectionAuditoria"
@@ -1896,7 +1895,21 @@ export type NavSection = {
 };
 
 export const NAV_SECTIONS: NavSection[] = [
-  { labelKey: "sectionPlataforma", slugs: ["empresas", "comunidades"] },
+  {
+    labelKey: "sectionPlataforma",
+    slugs: [
+      "empresas",
+      "comunidades",
+      "personas",
+      "usuarios",
+      "unidades",
+      "relaciones-unidad",
+      "membresias",
+      "roles",
+      "permisos",
+      "importaciones",
+    ],
+  },
   {
     labelKey: "sectionSuscripciones",
     slugs: [
@@ -1918,18 +1931,6 @@ export const NAV_SECTIONS: NavSection[] = [
       "pagos",
       "creditos-unidades",
     ],
-  },
-  {
-    labelKey: "sectionEstructura",
-    slugs: ["personas", "usuarios", "unidades", "relaciones-unidad"],
-  },
-  {
-    labelKey: "sectionAcceso",
-    slugs: ["roles", "permisos", "membresias"],
-  },
-  {
-    labelKey: "sectionOperacion",
-    slugs: ["importaciones"],
   },
   {
     labelKey: "sectionAliquoAccess",

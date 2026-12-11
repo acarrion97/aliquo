@@ -90,9 +90,9 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
   it("el superadmin accede a todo lo de plataforma, incluida empresas (M10)", () => {
     expect(canAccessEntity("empresas", "superadmin")).toBe(true);
     expect(canAccessEntity("comunidades", "superadmin")).toBe(true);
-    // Plataforma + SaaS + Cobranzas + Estructura + Acceso + Operacion +
-    // Access + Documentos y soporte + Auditoria + Comunicaciones.
-    expect(visibleSections("superadmin").length).toBe(10);
+    // Menu consolidado: plataforma, SaaS, cobranzas, Access, documentos,
+    // auditoria y comunicaciones; sin secciones repetidas.
+    expect(visibleSections("superadmin").length).toBe(7);
     expect(canAccessEntity("suscripciones", "superadmin")).toBe(true);
     expect(canAccessEntity("planes-suscripcion", "superadmin")).toBe(true);
     expect(canAccessEntity("facturas-suscripcion", "superadmin")).toBe(true);
@@ -124,6 +124,21 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
     expect(canAccessEntity("comunidades", "desconocido")).toBe(false);
   });
 
+  it("propietario e inquilino reciben solo su portal, invitaciones y soporte", () => {
+    for (const role of ["propietario", "inquilino"] as RoleCode[]) {
+      expect(canAccessEntity("invitaciones", role)).toBe(true);
+      expect(canAccessEntity("credenciales-qr", role)).toBe(true);
+      expect(canAccessEntity("documentos", role)).toBe(true);
+      expect(canAccessEntity("tickets", role)).toBe(true);
+      expect(canAccessEntity("pagos", role)).toBe(false);
+      expect(canAccessEntity("cargos", role)).toBe(false);
+      expect(canAccessEntity("eventos-de-acceso", role)).toBe(false);
+
+      const slugs = visibleSections(role).flatMap((section) => section.slugs);
+      expect(new Set(slugs).size).toBe(slugs.length);
+    }
+  });
+
   it("los modulos pendientes no aparecen como disponibles", () => {
     // M05 y A04 siguen sin pantallas.
     for (const role of ["administrador", "tesoreria", "directiva", "guardia"] as RoleCode[]) {
@@ -149,8 +164,11 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
       expect(ids).not.toContain("M04");
     }
     // A01/A02 (Access): solo quien puede abrir una de sus pantallas.
-    for (const role of ["tesoreria", "directiva", "guardia", "propietario"] as RoleCode[]) {
+    for (const role of ["tesoreria", "directiva", "guardia"] as RoleCode[]) {
       expect(availableModules(role).map((m) => m.id)).not.toContain("A01");
+    }
+    for (const role of ["propietario", "inquilino"] as RoleCode[]) {
+      expect(availableModules(role).map((m) => m.id)).toContain("A01");
     }
     expect(availableModules("guardia").map((m) => m.id)).toContain("A02");
   });
@@ -196,10 +214,16 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
     const adminModules = availableModules("administrador").map((m) => m.id);
     expect(adminModules).toContain("M08");
     expect(adminModules).toContain("M09");
-    // Solo el CRUD de plataforma: nadie mas gestiona expediente ni tickets.
-    for (const role of ["tesoreria", "directiva", "guardia", "propietario", "inquilino"] as RoleCode[]) {
+    // Soporte operativo: propietarios e inquilinos ven expediente y tickets.
+    for (const role of ["tesoreria", "directiva", "guardia"] as RoleCode[]) {
       for (const slug of soporte) expect(canAccessEntity(slug, role)).toBe(false);
       expect(availableModules(role).map((m) => m.id)).not.toContain("M08");
+    }
+    for (const role of ["propietario", "inquilino"] as RoleCode[]) {
+      expect(canAccessEntity("documentos", role)).toBe(true);
+      expect(canAccessEntity("tickets", role)).toBe(true);
+      expect(availableModules(role).map((m) => m.id)).toContain("M08");
+      expect(availableModules(role).map((m) => m.id)).toContain("M09");
     }
   });
 

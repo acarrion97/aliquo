@@ -183,6 +183,10 @@ export const es = {
     loadError: "No se pudieron cargar los datos",
     selectOption: "Selecciona una opción…",
     noRelationOptions: "Sin registros disponibles",
+    optionalPerson: "Completa estos datos solo si necesitas asociar una persona.",
+    personDataUnavailable:
+      "No se pudieron cargar los datos de la persona asociada. Intenta de nuevo antes de guardar.",
+    cleanupPersonError: "No se pudo limpiar la persona creada",
     id: "ID",
     actions: "Acciones",
     detail: "Detalle",
@@ -646,6 +650,10 @@ export const en: Dict = {
     loadError: "Could not load the data",
     selectOption: "Select an option…",
     noRelationOptions: "No options available",
+    optionalPerson: "Fill in these details only if you need to associate a person.",
+    personDataUnavailable:
+      "The associated person's data could not be loaded. Try again before saving.",
+    cleanupPersonError: "Could not remove the person that was created",
     id: "ID",
     actions: "Actions",
     detail: "Details",
