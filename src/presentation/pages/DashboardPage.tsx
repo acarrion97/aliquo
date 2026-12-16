@@ -1,7 +1,4 @@
-"use client";
-
-import Image from "next/image";
-import Link from "next/link";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/modules/core/application/auth-context";
 import { useLocale } from "@/lib/i18n";
@@ -19,7 +16,7 @@ const COUNTED = [
   "usuarios",
 ] as const;
 
-export default function DashboardPage() {
+export default function DashboardView() {
   const { session, role, roleLabel, activeCommunity, communities, can } =
     useAuth();
   const { t } = useLocale();
@@ -58,25 +55,20 @@ export default function DashboardPage() {
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 overflow-hidden lg:left-64"
       >
-        <Image
+        <img
           src="/images/urbanizacion-bg.jpg"
           alt=""
-          fill
-          sizes="100vw"
-          className="scale-105 object-cover object-center opacity-30 blur-[2px]"
+          className="absolute inset-0 h-full w-full scale-105 object-cover object-center opacity-30 blur-[2px]"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-surface/65 via-surface/80 to-surface/95" />
       </div>
 
       <div className="relative z-10 flex flex-col gap-8">
         <header className="relative overflow-hidden rounded-card border border-brand-200/40 bg-brand-900 shadow-lg">
-          <Image
+          <img
             src="/images/urbanizacion-bg.jpg"
             alt=""
-            fill
-            priority
-            sizes="(min-width: 1024px) 1152px, 100vw"
-            className="object-cover object-center"
+            className="absolute inset-0 h-full w-full object-cover object-center"
           />
           <div
             aria-hidden="true"
@@ -106,7 +98,7 @@ export default function DashboardPage() {
 
             {sections.length > 0 && sections[0].slugs[0] && (
               <Link
-                href={"/dashboard/" + sections[0].slugs[0]}
+                to={"/dashboard/" + sections[0].slugs[0]}
                 className="inline-flex w-fit items-center gap-2 rounded-button bg-brand-500 px-5 py-2.5 text-label font-bold text-brand-900 shadow-md transition hover:bg-brand-200"
               >
                 {t.entities[sections[0].slugs[0] as keyof typeof t.entities] ??
@@ -159,7 +151,7 @@ export default function DashboardPage() {
             {visibleCounted.map((slug) => (
               <Link
                 key={slug}
-                href={"/dashboard/" + slug}
+                to={"/dashboard/" + slug}
                 className="rounded-card border border-white/80 bg-white/90 p-5 shadow-sm backdrop-blur-md transition hover:border-brand-500 hover:bg-white hover:shadow-md"
               >
                 <div className="text-title font-extrabold text-brand-900">

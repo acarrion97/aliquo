@@ -1,5 +1,3 @@
-"use client";
-
 import { useId, useRef, type DragEvent } from "react";
 import { UploadCloud, FileText, X } from "lucide-react";
 import { cn } from "@/shared/utils/cn";

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* ============================================================
-   Tokens ALIQUO — manual de identidad v1
+   Tokens de interfaz ALIQUO — manual de identidad v1
    Colores: #053E34 / #118C69 / #39CE99 / #072E29 / #F8FAF7 / #E7EEE9 / #687E76
    ============================================================ */
 :root {
@@ -26,9 +26,9 @@
   --color-surface: var(--aliquo-surface);
   --color-slate-brand: var(--aliquo-slate);
 
-  /* Tipografia: Manrope (titulos) + Inter (UI) via next/font */
-  --font-display: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  /* Tipografia con fallback local, sin dependencia de carga en servidor. */
+  --font-display: Manrope, ui-sans-serif, system-ui, sans-serif;
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
 
   /* Escala tipografica del manual: 32 / 24 / 16 / 14 / 12 */
   --text-display: 2rem;
@@ -55,14 +55,14 @@
   body {
     background-color: var(--aliquo-surface);
     color: var(--aliquo-900);
-    font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+    font-family: Inter, ui-sans-serif, system-ui, sans-serif;
     font-size: 1rem;
   }
 
   h1,
   h2,
   h3 {
-    font-family: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+    font-family: Manrope, ui-sans-serif, system-ui, sans-serif;
     font-weight: 700;
   }
 

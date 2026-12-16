@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { Link } from "react-router-dom";
 import { cn } from "@/shared/utils/cn";
 
 export type Crumb = { label: string; href?: string };
@@ -17,7 +17,7 @@ export function Breadcrumb({ items, className }: { items: Crumb[]; className?: s
               {index > 0 && <ChevronRight size={12} aria-hidden="true" />}
               {item.href && !isLast ? (
                 <Link
-                  href={item.href}
+                  to={item.href}
                   className="rounded transition hover:text-brand-700 hover:underline"
                 >
                   {item.label}

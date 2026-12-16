@@ -1,5 +1,3 @@
-"use client";
-
 import { useAuth } from "@/modules/core/application/auth-context";
 import { useLocale } from "@/lib/i18n";
 import { Select } from "@/shared/ui/Select";

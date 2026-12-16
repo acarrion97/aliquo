@@ -1,8 +1,5 @@
-"use client";
-
 import { useState, type ReactNode } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { Link, useLocation } from "react-router-dom";
 import { ChevronDown, LogOut, Menu } from "lucide-react";
 import { useAuth } from "@/modules/core/application/auth-context";
 import { useLocale, type Lang } from "@/lib/i18n";
@@ -21,7 +18,7 @@ import { BrandLogo } from "@/shared/ui/BrandLogo";
 export function AppShell({ children }: { children: ReactNode }) {
   const { t, lang, setLang } = useLocale();
   const { session, signOut, role, roleLabel } = useAuth();
-  const pathname = usePathname();
+  const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
 
   const email = session?.user?.email ?? "";
@@ -30,7 +27,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const nav = (
     <nav className="flex flex-col gap-5 p-4" aria-label={t.nav.menu}>
       <Link
-        href="/dashboard"
+        to="/dashboard"
         onClick={() => setOpen(false)}
         className={
           "rounded-button px-3 py-2 text-label font-semibold transition " +
@@ -54,7 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               return (
                 <Link
                   key={slug}
-                  href={href}
+                  to={href}
                   onClick={() => setOpen(false)}
                   className={
                     "rounded-button px-3 py-2 text-label transition " +
@@ -84,10 +81,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Sidebar escritorio */}
       <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-brand-200 bg-white lg:flex">
         <Link
-          href="/dashboard"
+          to="/dashboard"
           className="flex items-center px-6 py-5"
         >
-          <BrandLogo priority className="h-auto w-44" />
+          <BrandLogo className="h-auto w-44" />
         </Link>
         <div className="flex-1 overflow-y-auto">{nav}</div>
         <div className="border-t border-brand-200 px-4 py-3">

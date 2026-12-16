@@ -1,5 +1,3 @@
-"use client";
-
 import { useState } from "react";
 import { useLocale } from "@/lib/i18n";
 import { FileUpload } from "@/shared/ui/FileUpload";

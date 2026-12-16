@@ -40,9 +40,13 @@ cp .env.example .env.local
 
 | Variable                          | Origen                                                            |
 | --------------------------------- | ----------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`        | Gateway Kong: `http://localhost:54326`                            |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY`   | Clave **anon** de GoTrue (ver abajo)                              |
-| `NEXT_PUBLIC_API_URL`             | `http://localhost:8080` (o `http://api:8080` dentro de Docker)    |
+| `VITE_SUPABASE_URL`        | Gateway Kong: `http://localhost:54326`                            |
+| `VITE_SUPABASE_ANON_KEY`   | Clave **anon** de GoTrue (ver abajo)                              |
+| `VITE_API_URL`             | `http://localhost:8080` (o `http://api:8080` dentro de Docker)    |
+
+`VITE_SUPABASE_STORAGE_BUCKET` es opcional; por defecto usa `adjuntos`.
+Las variables antiguas `NEXT_PUBLIC_*` siguen leyéndose para facilitar la
+migración de `.env.local`; configura `VITE_*` en instalaciones nuevas.
 
 ### Cómo obtener la clave `anon`
 
@@ -75,9 +79,9 @@ Scripts disponibles:
 
 | Script            | Qué hace                                  |
 | ----------------- | ----------------------------------------- |
-| `npm run dev`     | Desarrollo con Turbopack                  |
-| `npm run build`   | Build de producción                       |
-| `npm run start`   | Sirve el build                             |
+| `npm run dev`     | Desarrollo con Vite                       |
+| `npm run build`   | TypeScript y build de producción          |
+| `npm run preview` | Previsualiza el build de producción       |
 | `npm run lint`    | ESLint sobre `src/`                       |
 | `npm test`        | Vitest (matriz de acceso, membresías, formato) |
 

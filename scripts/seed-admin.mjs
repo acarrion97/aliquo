@@ -17,9 +17,9 @@ function env(name, fallback = "") {
   return process.env[name] ?? fallback;
 }
 
-const URL_SB = env("NEXT_PUBLIC_SUPABASE_URL", "http://localhost:54326");
-const KEY = env("NEXT_PUBLIC_SUPABASE_ANON_KEY");
-const API = env("NEXT_PUBLIC_API_URL", "http://localhost:8080");
+const URL_SB = env("VITE_SUPABASE_URL", env("NEXT_PUBLIC_SUPABASE_URL", "http://localhost:54326"));
+const KEY = env("VITE_SUPABASE_ANON_KEY", env("NEXT_PUBLIC_SUPABASE_ANON_KEY"));
+const API = env("VITE_API_URL", env("NEXT_PUBLIC_API_URL", "http://localhost:8080"));
 const EMAIL = process.env.SEED_EMAIL ?? "admin@aliquo.test";
 const ROL = "Administrador";
 

@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { useAuth } from "@/modules/core/application/auth-context";
 import { ScreenState } from "@/shared/ui/ScreenState";

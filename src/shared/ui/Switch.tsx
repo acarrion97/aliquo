@@ -1,5 +1,3 @@
-"use client";
-
 import { useId, type ButtonHTMLAttributes } from "react";
 import { cn } from "@/shared/utils/cn";
 

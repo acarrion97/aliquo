@@ -1,5 +1,3 @@
-"use client";
-
 import { Search, X } from "lucide-react";
 import { forwardRef, useId, type InputHTMLAttributes } from "react";
 import { cn } from "@/shared/utils/cn";

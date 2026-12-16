@@ -1,5 +1,3 @@
-"use client";
-
 import {
   createContext,
   useCallback,
@@ -83,7 +81,7 @@ const Context = createContext<AuthCtx | null>(null);
 /** Configuracion de Supabase: detectable en render, sin efectos. */
 const CONFIG_ERROR: string | null =
   !env.supabaseUrl || !env.supabaseAnonKey
-    ? "Falta NEXT_PUBLIC_SUPABASE_URL o NEXT_PUBLIC_SUPABASE_ANON_KEY (copia .env.example a .env.local)"
+    ? "Falta VITE_SUPABASE_URL o VITE_SUPABASE_ANON_KEY (copia .env.example a .env.local)"
     : null;
 
 /** Fecha local en formato YYYY-MM-DD para comparar vigencias. */

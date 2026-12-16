@@ -1,5 +1,3 @@
-"use client";
-
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import QRCode from "qrcode";
@@ -166,7 +164,6 @@ export function QRPassClient({ token }: { token: string }) {
               <Spinner />
             </div>
           ) : qrImage.isError ? null : (
-            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={qrImage.data}
               alt={t.shareQr.qrAlt}

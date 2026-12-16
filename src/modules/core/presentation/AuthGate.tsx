@@ -1,7 +1,5 @@
-"use client";
-
 import { useEffect, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/modules/core/application/auth-context";
 import { ScreenState } from "@/shared/ui/ScreenState";
 import { Button } from "@/shared/ui/Button";
@@ -16,11 +14,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const { session, loading, error, configError, offline, missingProfile, reloadProfile, signOut } =
     useAuth();
   const { t } = useLocale();
-  const router = useRouter();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
-    if (!loading && !session && !error) router.replace("/login");
-  }, [loading, session, error, router]);
+    if (!loading && !session && !error) {
+      const next = encodeURIComponent(location.pathname + location.search);
+      navigate("/login?next=" + next, { replace: true });
+    }
+  }, [loading, session, error, location.pathname, location.search, navigate]);
 
   if (loading && !error) {
     return (

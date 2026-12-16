@@ -1,5 +1,3 @@
-"use client";
-
 import { Dialog } from "@/shared/ui/Dialog";
 import { Button } from "@/shared/ui/Button";
 

@@ -1,8 +1,5 @@
-"use client";
-
 import { Suspense, useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import Link from "next/link";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -38,8 +35,8 @@ function LoginInner() {
   const { t, lang, setLang } = useLocale();
   const { session, loading, configError, signIn, signUp, resetPassword, updatePassword } =
     useAuth();
-  const router = useRouter();
-  const searchParams = useSearchParams();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const [mode, setMode] = useState<Mode>("signin");
   const [recovery, setRecovery] = useState(false);
@@ -62,7 +59,7 @@ function LoginInner() {
     defaultValues: { password: "", confirm: "" },
   });
 
-  /* Ruta de regreso tras iniciar sesion (proxy.ts envia ?next=). */
+  /* Ruta de regreso tras iniciar sesion. */
   const rawNext = searchParams.get("next");
   const next =
     rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//")
@@ -94,8 +91,8 @@ function LoginInner() {
   /* Si ya hay sesion valida, entrar directo al dashboard. */
   useEffect(() => {
     if (loading || !session || recovery || busy) return;
-    if (mode === "signin" && !notice) router.replace(next);
-  }, [loading, session, recovery, busy, mode, notice, next, router]);
+    if (mode === "signin" && !notice) navigate(next, { replace: true });
+  }, [loading, session, recovery, busy, mode, notice, next, navigate]);
 
   async function onCredentialsSubmit(
     values: z.infer<typeof schemas.credentials>
@@ -106,7 +103,7 @@ function LoginInner() {
     try {
       if (mode === "signin") {
         await signIn(values.email, values.password);
-        router.replace(next);
+        navigate(next, { replace: true });
       } else {
         await signUp(values.email, values.password);
         setNotice(t.auth.signedUp);
@@ -193,8 +190,8 @@ function LoginInner() {
       </div>
 
       <div className="w-full max-w-md">
-        <Link href="/" className="mb-8 flex justify-center">
-          <BrandLogo priority className="h-auto w-56" />
+        <Link to="/" className="mb-8 flex justify-center">
+          <BrandLogo className="h-auto w-56" />
         </Link>
 
         <div className="rounded-card border border-brand-200 bg-white p-6 shadow-sm sm:p-8">
@@ -344,7 +341,7 @@ function LoginInner() {
   );
 }
 
-export default function LoginPage() {
+export default function LoginView() {
   return (
     <Suspense
       fallback={

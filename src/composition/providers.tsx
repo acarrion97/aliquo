@@ -1,5 +1,3 @@
-"use client";
-
 import type { ReactNode } from "react";
 import { QueryProvider } from "@/infrastructure/query/client";
 import { ToastProvider } from "@/shared/ui/Toast";

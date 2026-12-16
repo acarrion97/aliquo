@@ -34,10 +34,10 @@
   backend no valida el JWT de Supabase, no resuelve el usuario y no
   puede aplicar permisos. La matriz de acceso del §04 no se cumple en
   el servidor.
-- **Mitigación en el frontend:** `src/proxy.ts` exige una cookie de sesión
-  de Supabase para `/dashboard/*`, y `src/modules/core/presentation/EntityGuard.tsx`
-  bloquea pantallas que el rol no debe ver antes de pedir datos. **No es
-  suficiente**: es defensa de presentación, no de seguridad.
+- **Mitigación en el frontend:** `AuthGate` exige una sesión de Supabase
+  para `/dashboard/*`, y `EntityGuard` bloquea pantallas que el rol no debe
+  ver antes de pedir datos. **No es suficiente**: es defensa de presentación,
+  no de seguridad.
 - **Acción requerida (backend):** montar `r.Use(withAuth())` o
   `r.Group(...).Use(withAuth())` en `router.go` y validar el token en
   cada handler.

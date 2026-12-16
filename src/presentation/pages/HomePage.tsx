@@ -1,22 +1,18 @@
-"use client";
-
 import { useEffect } from "react";
-import Image from "next/image";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/modules/core/application/auth-context";
 import { useLocale } from "@/lib/i18n";
 import { BrandLogo } from "@/shared/ui/BrandLogo";
 import { Spinner } from "@/shared/ui/Spinner";
 
-export default function Home() {
+export default function HomePage() {
   const { session, loading } = useAuth();
   const { t, lang, setLang } = useLocale();
-  const router = useRouter();
+  const navigate = useNavigate();
 
   useEffect(() => {
-    if (!loading && session) router.replace("/dashboard");
-  }, [loading, session, router]);
+    if (!loading && session) navigate("/dashboard", { replace: true });
+  }, [loading, session, navigate]);
 
   if (loading) {
     return (
@@ -28,13 +24,10 @@ export default function Home() {
 
   return (
     <main className="relative flex min-h-dvh flex-col overflow-hidden bg-brand-900">
-      <Image
+      <img
         src="/images/urbanizacion-bg.jpg"
         alt=""
-        fill
-        priority
-        sizes="100vw"
-        className="object-cover object-center"
+        className="absolute inset-0 h-full w-full object-cover object-center"
       />
       {/* Degradado lateral + vertical para contraste nitido sin tapar la urbanizacion */}
       <div
@@ -57,10 +50,7 @@ export default function Home() {
       <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-between gap-12 px-6 py-6 sm:px-10 sm:py-8">
         <header className="flex items-center justify-between gap-4">
           <div>
-            <BrandLogo
-              priority
-              className="h-auto w-36 rounded-md sm:w-48"
-            />
+            <BrandLogo className="h-auto w-36 rounded-md sm:w-48" />
           </div>
 
           <div className="flex items-center gap-1 rounded-button bg-white p-1 shadow-md">
@@ -119,7 +109,7 @@ export default function Home() {
 
           <div className="mt-8 flex flex-wrap items-center gap-4">
             <Link
-              href="/login"
+              to="/login"
               className="inline-flex items-center gap-2 rounded-button bg-brand-500 px-6 py-3.5 text-label font-bold text-brand-900 shadow-lg transition hover:bg-brand-200"
             >
               <span>{t.landing.cta}</span>

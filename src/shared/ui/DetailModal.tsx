@@ -1,5 +1,3 @@
-"use client";
-
 import { Drawer } from "@/shared/ui/Drawer";
 import { Tabs, type TabItem } from "@/shared/ui/Tabs";
 

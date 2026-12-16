@@ -1,11 +1,9 @@
-"use client";
-
 import { useEffect } from "react";
 
 export function RegisterSW() {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
-    if (process.env.NODE_ENV !== "production") {
+    if (!import.meta.env.PROD) {
       navigator.serviceWorker.getRegistrations().then((regs) => {
         regs.forEach((reg) => reg.unregister());
       });
@@ -14,7 +12,9 @@ export function RegisterSW() {
       }
       return;
     }
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    navigator.serviceWorker.register("/sw.js").catch((error: unknown) => {
+      console.error("No se pudo registrar el service worker de ALIQUO.", error);
+    });
   }, []);
 
   return null;

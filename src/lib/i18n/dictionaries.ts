@@ -45,7 +45,7 @@ export const es = {
     expired: "Tu sesión expiró. Inicia sesión de nuevo.",
     backToSignIn: "Volver a iniciar sesión",
     configError:
-      "Falta configurar Supabase (NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY). Copia .env.example a .env.local.",
+      "Falta configurar Supabase (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY). Copia .env.example a .env.local.",
   },
   nav: {
     dashboard: "Inicio",
@@ -512,7 +512,7 @@ export const en: Dict = {
     expired: "Your session expired. Please sign in again.",
     backToSignIn: "Back to sign in",
     configError:
-      "Supabase is not configured (NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY). Copy .env.example to .env.local.",
+      "Supabase is not configured (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY). Copy .env.example to .env.local.",
   },
   nav: {
     dashboard: "Home",

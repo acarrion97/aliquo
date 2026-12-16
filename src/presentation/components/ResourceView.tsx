@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useMemo, useState } from "react";
 import { useForm, useWatch, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -1845,7 +1843,6 @@ export function ResourceView({
               ) : shareQrImage.isError ? (
                 <Alert tone="danger">{t.shareQr.error}</Alert>
               ) : (
-                // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={shareQrImage.data}
                   alt={t.shareQr.qrAlt}

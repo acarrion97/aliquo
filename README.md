@@ -2,7 +2,7 @@
 
 > **Cobranzas claras. Comunidades conectadas.**
 
-Frontend web y PWA bilingüe (ES/EN) de la plataforma **ALIQUO** ([github.com/acarrion97/aliquo](https://github.com/acarrion97/aliquo.git)), construido con **Next.js 16** (App Router, Turbopack), **React 19**, **TypeScript** y **Tailwind CSS 4**, siguiendo el **Manual de Identidad v1.0** del producto.
+Frontend web y PWA bilingüe (ES/EN) de la plataforma **ALIQUO** ([github.com/acarrion97/aliquo](https://github.com/acarrion97/aliquo.git)), construido con **React 19**, **React Router 7**, **Vite**, **TypeScript** y **Tailwind CSS 4**, siguiendo el **Manual de Identidad v1.0** del producto.
 
 ---
 
@@ -50,7 +50,7 @@ Un sistema confiable para las finanzas y la convivencia residencial que conecta 
 - **Botones y controles:** Radio `12 px` (`rounded-button`), espaciado en múltiplos de `8 px`.
 - **Tarjetas y métricas:** Radio `16 px` (`rounded-card`), borde suave y sombra discreta evitando bloques sobrecargados.
 - **Estados e indicadores:** Siempre acompañar el color con texto claro y registro verificable (p. ej. *Pagado*, *Pendiente de validar*, *Vencido*; en comprobantes del residente: *comprobante recibido*, *en validación* y *pago confirmado*).
-- **Principios rectores:** Consistencia, Legibilidad (alto contraste y aire visual), Confianza (nunca mostrar un pago como confirmado sin validación) y Escalabilidad (un único sistema de tokens y componentes en `src/app/globals.css`).
+- **Principios rectores:** Consistencia, Legibilidad (alto contraste y aire visual), Confianza (nunca mostrar un pago como confirmado sin validación) y Escalabilidad (un único sistema de tokens y componentes en `src/styles/globals.css`).
 
 ---
 
@@ -88,10 +88,10 @@ definido (solo desarrollo). Ver `docs/BACKEND_BUGS.md` (BUG-06).
 
 Copia `.env.example` a `.env.local` y completa los valores:
 
-- `NEXT_PUBLIC_SUPABASE_URL` — gateway de Supabase Auth (Kong, p. ej. `http://localhost:54326`)
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY` — clave anónima pública firmada con el `JWT_SECRET` del stack
-- `NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET` — bucket privado para documentos (por defecto `adjuntos`); configurar sus políticas de Storage para usuarios autenticados
-- `NEXT_PUBLIC_API_URL` — URL base de la API (p. ej. `http://localhost:8080`)
+- `VITE_SUPABASE_URL` — gateway de Supabase Auth (Kong, p. ej. `http://localhost:54326`)
+- `VITE_SUPABASE_ANON_KEY` — clave anónima pública firmada con el `JWT_SECRET` del stack
+- `VITE_SUPABASE_STORAGE_BUCKET` — bucket privado para documentos (por defecto `adjuntos`); configurar sus políticas de Storage para usuarios autenticados
+- `VITE_API_URL` — URL base de la API ALIQUO (p. ej. `http://localhost:8080`)
 
 En producción solo se sustituyen credenciales: el código no cambia.
 Si faltan, `/login` muestra un estado de error de configuración.
@@ -104,11 +104,11 @@ los formularios que referencian `adjunto_id` seleccionan adjuntos ya registrados
 
 ```bash
 npm install     # instalar dependencias
-npm run dev     # servidor de desarrollo (http://localhost:3000)
-npm run build   # build de producción
-npm run start   # sirve el build de producción
-npm run lint    # eslint
-npm test        # vitest (permisos, membresías, formato)
+npm run dev     # Vite (http://localhost:3000)
+npm run build   # TypeScript + build de producción
+npm run preview # previsualiza el build de producción
+npm run lint    # ESLint sobre src/
+npm test        # Vitest (permisos, membresías, formato)
 ```
 
 ---
@@ -117,14 +117,12 @@ npm test        # vitest (permisos, membresías, formato)
 
 ```text
 src/
-  app/                      # Rutas (App Router)
-    page.tsx                # Landing principal
-    login/                  # Login, registro, recuperación y cambio de clave
-    dashboard/              # Panel protegido (AuthGate + AppShell)
-      page.tsx              # Resumen con contadores y secciones por rol
-      [entity]/             # CRUD genérico (EntityGuard + ResourceView)
-    globals.css             # Tokens del manual de identidad v1
-    proxy.ts                # Protección de rutas (Next 16, sustituye middleware.ts)
+  App.tsx                   # Mapa de rutas (React Router)
+  main.tsx                  # Entrada React y providers globales
+  presentation/
+    pages/                  # Landing, login, dashboard, CRUD genérico y QR
+    components/             # Componentes de presentación reutilizables
+  styles/globals.css        # Tokens del manual de identidad v1
   modules/core/             # feature "core" (Clean Architecture)
     domain/                 # roles.ts, modules.ts
     application/            # auth-context.tsx (sesión/perfil/rol), permissions.ts
@@ -152,14 +150,15 @@ docs/
 ## Autenticación y PWA
 
 1. Login contra Supabase Auth (GoTrue vía Kong) con correo y contraseña.
-2. La sesión vive en **cookies** (`@supabase/ssr`): `src/proxy.ts` protege
-   `/dashboard/*` en el borde y `AuthGate` valida en cliente.
-3. El `access_token` (`HS256`) se envía a `aliquo-api` como
+2. La sesión vive en **cookies** (`@supabase/ssr`); `AuthGate` protege las
+   rutas del dashboard en el cliente y `EntityGuard` aplica los permisos por rol.
+3. Las rutas privadas se protegen en el cliente mediante `AuthGate` y
+   `EntityGuard`; el `access_token` se envía a `aliquo-api` como
    `Authorization: Bearer <access_token>`. **Atención:** hoy el backend
    no lo valida (ver `docs/BACKEND_BUGS.md`, BUG-01).
 4. El rol activo es el de la **membresía vigente** de la comunidad
    seleccionada (§04); sin membresía vigente se muestra un estado
    explicativo y no se piden datos.
-5. `app/manifest.ts` genera el manifest PWA (`standalone`, `#053E34`) y
+5. `public/manifest.webmanifest` define el manifest PWA (`standalone`, `#053E34`) y
    `public/sw.js` cachea estáticos en producción dejando las llamadas a
    API/Auth siempre en red.

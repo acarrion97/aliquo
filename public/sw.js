@@ -1,6 +1,6 @@
 /* Service worker ALIQUO: cachea assets estaticos, la API y Auth siempre van a red. */
-const CACHE = "alicoutas-v2";
-const PRECACHE = ["/", "/icon.svg", "/manifest.webmanifest"];
+const CACHE = "aliquo-vite-v1";
+const PRECACHE = ["/", "/aliquo-icon.png", "/manifest.webmanifest"];
 const IS_LOCALHOST =
   self.location.hostname === "localhost" ||
   self.location.hostname === "127.0.0.1";
@@ -32,10 +32,9 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return; // API y Supabase: siempre red
 
   const isStatic =
-    url.pathname.startsWith("/_next/static/") ||
+    url.pathname.startsWith("/assets/") ||
     url.pathname.startsWith("/images/") ||
-    url.pathname.endsWith(".svg") ||
-    url.pathname.endsWith(".ico") ||
+    /\.(?:svg|ico|png|jpe?g|webp|woff2?)$/i.test(url.pathname) ||
     url.pathname === "/manifest.webmanifest";
 
   if (isStatic) {
