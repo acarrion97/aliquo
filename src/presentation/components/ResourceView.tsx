@@ -41,6 +41,7 @@ import {
 } from "lucide-react";
 import { formatDate, formatMoney } from "@/shared/utils/format";
 import { AdjuntoField, type ExtractedFileMeta } from "@/components/AdjuntoField";
+import { RolePermissionsMatrix } from "@/presentation/components/RolePermissionsMatrix";
 import {
   isViewableFile,
   objectUrl,
@@ -244,6 +245,8 @@ export function ResourceView({
 
   const entityLabel =
     t.entities[cfg.slug as keyof typeof t.entities] ?? cfg.slug;
+  const isRolePermissionsDetail =
+    slug === "roles-permisos" && parentFilter?.key === "rol_id";
 
   /* ---------- datos: lista + relaciones en una query ---------- */
   const relatedSlugs = useMemo(() => {
@@ -948,6 +951,11 @@ export function ResourceView({
   }
 
   function onSubmit(values: FormValues) {
+    if (!can(slug, editingRow ? "update" : "create")) {
+      setFormError(t.states.forbiddenBody);
+      return;
+    }
+
     const body: Row = {};
     const personRelationKeys = new Set(
       personFields.map((field) => field.key)
@@ -1097,12 +1105,16 @@ export function ResourceView({
   const queryError = dataQuery.error;
   const offline = queryError instanceof ApiError && queryError.isNetwork;
 
-  const canDelete = !cfg.immutable && !cfg.readOnly;
+  const canCreate = !cfg.readOnly && can(slug, "create");
+  const canDelete = !cfg.immutable && !cfg.readOnly && can(slug, "delete");
   const canEdit =
-    !cfg.readOnly && (cfg.updateFields ?? cfg.createFields).length > 0;
+    !cfg.readOnly &&
+    can(slug, "update") &&
+    (cfg.updateFields ?? cfg.createFields).length > 0;
   const canShare = cfg.slug === "invitaciones" && can("credenciales-qr");
-  const canTransitionPayment = cfg.slug === "pagos";
-  const canRevokeInvitation = cfg.slug === "invitaciones";
+  const canTransitionPayment = cfg.slug === "pagos" && can(slug, "update");
+  const canRevokeInvitation =
+    cfg.slug === "invitaciones" && can(slug, "update");
   const hasActions =
     canDelete ||
     canEdit ||
@@ -1141,6 +1153,7 @@ export function ResourceView({
   }
 
   function moveTicket(row: Row, nextStatus: string) {
+    if (!can(slug, "update")) return;
     if (str(row.estado) === nextStatus) return;
     const id = row[cfg.idKey];
     if (id != null) {
@@ -1162,6 +1175,7 @@ export function ResourceView({
                 onDragOver={(event) => event.preventDefault()}
                 onDrop={(event) => {
                   event.preventDefault();
+                  if (!can(slug, "update")) return;
                   const ticketId = draggingTicketId ?? event.dataTransfer.getData("text/ticket-id");
                   const row = filtered.find(
                     (item) => String(item[cfg.idKey]) === ticketId
@@ -1188,7 +1202,7 @@ export function ResourceView({
                     tickets.map((row) => (
                       <article
                         key={String(row[cfg.idKey])}
-                        draggable
+                        draggable={can(slug, "update")}
                         onDragStart={(event) => {
                           const id = String(row[cfg.idKey]);
                           setDraggingTicketId(id);
@@ -1256,6 +1270,7 @@ export function ResourceView({
 
   return (
     <div className="flex flex-col gap-6">
+      {!isRolePermissionsDetail && (
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           {parentFilter ? (
@@ -1283,11 +1298,12 @@ export function ResourceView({
               }}
             />
           </div>
-          {!cfg.readOnly && (
+          {canCreate && (
             <Button onClick={openCreate}>+ {t.resource.newRecord}</Button>
           )}
         </div>
       </header>
+      )}
 
       {dataQuery.isError ? (
         <ScreenState
@@ -1301,6 +1317,12 @@ export function ResourceView({
               {t.common.retry}
             </Button>
           }
+        />
+      ) : isRolePermissionsDetail ? (
+        <RolePermissionsMatrix
+          roleId={Number(parentFilter.value)}
+          assignments={filtered}
+          permissions={relations?.permisos ?? []}
         />
       ) : (
         <>
@@ -1764,7 +1786,9 @@ export function ResourceView({
         onClose={() => setDeletingRow(null)}
         onConfirm={() => {
           const id = deletingRow?.[cfg.idKey];
-          if (id != null) deleteMutation.mutate(Number(id));
+          if (id != null && can(slug, "delete")) {
+            deleteMutation.mutate(Number(id));
+          }
         }}
         title={t.common.delete + " · " + entityLabel}
         message={t.resource.confirmDelete}
@@ -1777,7 +1801,7 @@ export function ResourceView({
         onClose={() => setRevokingRow(null)}
         onConfirm={() => {
           const id = revokingRow?.[cfg.idKey];
-          if (id != null) {
+          if (id != null && can(slug, "update")) {
             revokeInvitationMutation.mutate(id as number | string);
           }
         }}

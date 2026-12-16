@@ -17,7 +17,10 @@ import {
   ROLE_LABELS,
   type RoleCode,
 } from "@/modules/core/domain/roles";
-import { canAccessEntity } from "@/modules/core/application/permissions";
+import {
+  canAccessEntity,
+  type PermissionAction,
+} from "@/modules/core/application/permissions";
 import {
   readPreference,
   removePreference,
@@ -41,6 +44,8 @@ export type CommunityOption = {
   nombre: string;
   rol: RoleCode;
   rolNombre: string;
+  rolId: number;
+  permissions: string[];
 };
 
 type ProfileStatus = "idle" | "loading" | "ready" | "error" | "missing";
@@ -64,9 +69,9 @@ type AuthCtx = {
   communities: CommunityOption[];
   activeCommunity: CommunityOption | null;
   setActiveCommunity: (id: number) => void;
-  /** Nombres de permisos vigentes de los roles activos (§04). */
+  /** Codigos de permisos del rol de la comunidad activa (§04). */
   permissions: string[];
-  can: (slug: string) => boolean;
+  can: (slug: string, action?: PermissionAction) => boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
@@ -161,7 +166,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   type ProfileResult = {
     usuario: Usuario | null;
     communities: CommunityOption[];
-    permissions: string[];
   };
 
   const loadProfile = useCallback(async (sess: Session): Promise<ProfileResult> => {
@@ -180,10 +184,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const found =
       usuarios.find((u) => (u.email ?? "").toLowerCase() === email) ?? null;
-    if (!found) return { usuario: null, communities: [], permissions: [] };
+    if (!found) return { usuario: null, communities: [] };
 
     const hoy = hoyStr();
     const rolesById = new Map(roles.map((r) => [r.rol_id, r]));
+    const permissionsById = new Map(
+      permisos
+        .filter((permission) => permission.estado === "activo")
+        .map((permission) => [permission.permiso_id, permission.nombre])
+    );
+    const permissionsByRole = new Map<number, string[]>();
+    for (const rolePermission of rolPermisos) {
+      if (rolePermission.estado !== "activo") continue;
+      const permissionName = permissionsById.get(rolePermission.permiso_id);
+      if (!permissionName) continue;
+      const current = permissionsByRole.get(rolePermission.rol_id) ?? [];
+      current.push(permissionName);
+      permissionsByRole.set(rolePermission.rol_id, current);
+    }
     const comunidadesById = new Map(
       comunidades.map((c) => [c.comunidad_id, c])
     );
@@ -193,9 +211,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
 
     const options: CommunityOption[] = [];
-    const rolIds = new Set<number>();
     for (const m of vigentes) {
-      rolIds.add(m.rol_id);
       if (options.some((o) => o.comunidad_id === m.comunidad_id)) continue;
       const rolNombre = rolesById.get(m.rol_id)?.nombre ?? "Rol";
       options.push({
@@ -205,22 +221,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           "Comunidad #" + m.comunidad_id,
         rol: normalizeRoleName(rolNombre),
         rolNombre,
+        rolId: m.rol_id,
+        permissions: permissionsByRole.get(m.rol_id) ?? [],
       });
     }
-
-    const permisoIds = new Set(
-      rolPermisos
-        .filter((rp) => rolIds.has(rp.rol_id) && rp.estado === "activo")
-        .map((rp) => rp.permiso_id)
-    );
-    const permisoNombres = permisos
-      .filter((p) => permisoIds.has(p.permiso_id) && p.estado === "activo")
-      .map((p) => p.nombre);
 
     return {
       usuario: found,
       communities: options,
-      permissions: permisoNombres,
     };
   }, []);
 
@@ -250,12 +258,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const options = result.communities;
         setUsuario(result.usuario);
         setCommunities(options);
-        setPermissions(result.permissions);
 
         const savedId = Number(readPreference(STORAGE_KEYS.activeCommunity));
         const active =
           options.find((o) => o.comunidad_id === savedId) ?? options[0] ?? null;
         setActiveCommunityState(active);
+        setPermissions(active?.permissions ?? []);
         setProfileStatus("ready");
       })
       .catch((e) => {
@@ -291,6 +299,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!option) return;
       writePreference(STORAGE_KEYS.activeCommunity, String(id));
       setActiveCommunityState(option);
+      setPermissions(option.permissions);
     },
     [communities]
   );
@@ -332,8 +341,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const role: RoleCode = activeCommunity?.rol ?? "desconocido";
   const can = useCallback(
-    (slug: string) => canAccessEntity(slug, role),
-    [role]
+    (slug: string, action: PermissionAction = "read") =>
+      canAccessEntity(slug, role, permissions, action),
+    [role, permissions]
   );
 
   const value = useMemo<AuthCtx>(

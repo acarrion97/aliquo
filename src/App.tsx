@@ -9,6 +9,7 @@ const EntityView = lazy(() => import("@/presentation/pages/EntityPage"));
 const HomePage = lazy(() => import("@/presentation/pages/HomePage"));
 const LoginView = lazy(() => import("@/presentation/pages/LoginPage"));
 const QRPassView = lazy(() => import("@/presentation/pages/QRPassPage"));
+const GuardAccessView = lazy(() => import("@/presentation/pages/GuardAccessPage"));
 
 function PageBoundary({ children }: { children: ReactNode }) {
   return (
@@ -43,6 +44,7 @@ export default function App() {
         <Route path="/qr" element={<PageBoundary><QRPassView /></PageBoundary>} />
         <Route path="/dashboard" element={<DashboardLayout />}>
           <Route index element={<PageBoundary><DashboardView /></PageBoundary>} />
+          <Route path="garita" element={<PageBoundary><GuardAccessView /></PageBoundary>} />
           <Route path=":entity" element={<PageBoundary><EntityView /></PageBoundary>} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

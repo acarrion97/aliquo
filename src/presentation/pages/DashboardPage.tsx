@@ -17,12 +17,20 @@ const COUNTED = [
 ] as const;
 
 export default function DashboardView() {
-  const { session, role, roleLabel, activeCommunity, communities, can } =
+  const {
+    session,
+    role,
+    roleLabel,
+    activeCommunity,
+    communities,
+    permissions,
+    can,
+  } =
     useAuth();
   const { t } = useLocale();
 
   const visibleCounted = COUNTED.filter((slug) => can(slug));
-  const sections = visibleSections(role);
+  const sections = visibleSections(role, permissions);
   const noMembership =
     communities.length === 0 && role === "desconocido";
 

@@ -131,6 +131,9 @@ const RESIDENTE_ACCESS_SCREENS = [
   "cupos-invitaciones",
 ] as const;
 
+/** Estado de cuenta y reporte de pagos del portal residente. */
+const RESIDENTE_BILLING_SCREENS = ["cargos", "pagos"] as const;
+
 /** Expediente y solicitudes disponibles al propietario/inquilino. */
 const RESIDENTE_SOPORTE_SCREENS = [
   "documentos",
@@ -140,9 +143,21 @@ const RESIDENTE_SOPORTE_SCREENS = [
   "adjuntos-tickets",
 ] as const;
 
+export type PermissionAction = "read" | "create" | "update" | "delete";
+
+const SUPERADMIN_SCREENS = [
+  ...SAAS_SCREENS,
+  "puntos-acceso",
+  "dispositivos-acceso",
+  "guardias-puntos-acceso",
+  "sesiones-dispositivos",
+  "auditorias-eventos",
+] as const;
+
 const ENTITY_ACCESS: Record<RoleCode, readonly string[]> = {
-  // Superadmin: gestion de clientes SaaS y salud de modulos (04).
-  superadmin: ALL_SCREENS,
+  // Superadmin: SaaS y soporte tecnico auditado; sin pagos comunitarios ni
+  // detalle rutinario de visitantes e invitaciones (seccion 04).
+  superadmin: SUPERADMIN_SCREENS,
   // Administrador: todo lo de su comunidad; NO gestiona SaaS/M10.
   administrador: ALL_SCREENS.filter(
     (slug) => !SAAS_SCREENS.includes(slug as (typeof SAAS_SCREENS)[number])
@@ -154,26 +169,43 @@ const ENTITY_ACCESS: Record<RoleCode, readonly string[]> = {
   // Directiva: indicadores e informes; solo lectura (04) -> M05 pendiente.
   directiva: [],
   // Residentes: invitados QR y su expediente/soporte comunitario.
-  propietario: [...RESIDENTE_ACCESS_SCREENS, ...RESIDENTE_SOPORTE_SCREENS],
-  inquilino: [...RESIDENTE_ACCESS_SCREENS, ...RESIDENTE_SOPORTE_SCREENS],
+  propietario: [
+    ...RESIDENTE_BILLING_SCREENS,
+    ...RESIDENTE_ACCESS_SCREENS,
+    ...RESIDENTE_SOPORTE_SCREENS,
+  ],
+  inquilino: [
+    ...RESIDENTE_BILLING_SCREENS,
+    ...RESIDENTE_ACCESS_SCREENS,
+    ...RESIDENTE_SOPORTE_SCREENS,
+  ],
   // Guardia: garita y bitacora de Access (04); nunca datos financieros,
   // cupos ni administracion (prohibicion explicita del perfil).
   guardia: GUARDIA_ACCESS_SCREENS,
   desconocido: [],
 };
 
-/** true si el rol puede ver la pantalla (CRUD) indicada. */
-export function canAccessEntity(slug: string, role: RoleCode): boolean {
+/** true si el rol tiene la accion indicada en la pantalla. */
+export function canAccessEntity(
+  slug: string,
+  role: RoleCode,
+  permissions?: readonly string[],
+  action: PermissionAction = "read"
+): boolean {
+  if (permissions) return permissions.includes(`${slug}:${action}`);
   return ENTITY_ACCESS[role].includes(slug);
 }
 
 /** Secciones de navegacion con las pantallas visibles para el rol. */
-export function visibleSections(role: RoleCode): NavSection[] {
+export function visibleSections(
+  role: RoleCode,
+  permissions?: readonly string[]
+): NavSection[] {
   const used = new Set<string>();
   return NAV_SECTIONS.map((section) => ({
     ...section,
     slugs: section.slugs.filter((slug) => {
-      if (used.has(slug) || !canAccessEntity(slug, role)) return false;
+      if (used.has(slug) || !canAccessEntity(slug, role, permissions)) return false;
       used.add(slug);
       return true;
     }),
@@ -189,10 +221,13 @@ export function modulesForRole(role: RoleCode): ModuleDef[] {
  * Modulos del perfil con pantallas reales disponibles hoy: ademas de tener
  * pantallas, el rol debe poder abrir al menos una de ellas.
  */
-export function availableModules(role: RoleCode): ModuleDef[] {
+export function availableModules(
+  role: RoleCode,
+  permissions?: readonly string[]
+): ModuleDef[] {
   return modulesForRole(role).filter(
     (module) =>
       module.screens.length > 0 &&
-      module.screens.some((slug) => canAccessEntity(slug, role))
+      module.screens.some((slug) => canAccessEntity(slug, role, permissions))
   );
 }

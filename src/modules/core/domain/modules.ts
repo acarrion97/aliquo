@@ -93,13 +93,7 @@ export const MODULES: ModuleDef[] = [
     label: "ALIQUO Access QR",
     summary: "Invitaciones únicas, ventanas de validez y revocación.",
     priority: "P0",
-    audience: [
-      "superadmin",
-      "administrador",
-      "guardia",
-      "propietario",
-      "inquilino",
-    ],
+    audience: ["administrador", "guardia", "propietario", "inquilino"],
     screens: [
       "visitantes",
       "invitaciones",
@@ -136,7 +130,7 @@ export const MODULES: ModuleDef[] = [
     label: "Recordatorios",
     summary: "Correo y registro de notificaciones; WhatsApp posterior.",
     priority: "P1",
-    audience: ["superadmin", "administrador", "tesoreria"],
+    audience: ["administrador", "tesoreria"],
     screens: [
       "plantillas-notificacion",
       "notificaciones",

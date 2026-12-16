@@ -87,17 +87,18 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
     expect(availableModules("directiva")).toEqual([]);
   });
 
-  it("el superadmin accede a todo lo de plataforma, incluida empresas (M10)", () => {
+  it("el superadmin gestiona SaaS y soporte tecnico, no datos rutinarios de clientes", () => {
     expect(canAccessEntity("empresas", "superadmin")).toBe(true);
-    expect(canAccessEntity("comunidades", "superadmin")).toBe(true);
-    // Menu consolidado: plataforma, SaaS, cobranzas, Access, documentos,
-    // auditoria y comunicaciones; sin secciones repetidas.
-    expect(visibleSections("superadmin").length).toBe(7);
+    expect(canAccessEntity("comunidades", "superadmin")).toBe(false);
     expect(canAccessEntity("suscripciones", "superadmin")).toBe(true);
     expect(canAccessEntity("planes-suscripcion", "superadmin")).toBe(true);
     expect(canAccessEntity("facturas-suscripcion", "superadmin")).toBe(true);
-    expect(canAccessEntity("cargos", "superadmin")).toBe(true);
-    expect(canAccessEntity("pagos", "superadmin")).toBe(true);
+    expect(canAccessEntity("dispositivos-acceso", "superadmin")).toBe(true);
+    expect(canAccessEntity("visitantes", "superadmin")).toBe(false);
+    expect(canAccessEntity("invitaciones", "superadmin")).toBe(false);
+    expect(canAccessEntity("eventos-de-acceso", "superadmin")).toBe(false);
+    expect(canAccessEntity("cargos", "superadmin")).toBe(false);
+    expect(canAccessEntity("pagos", "superadmin")).toBe(false);
   });
 
   it("el administrador gestiona su comunidad pero NO el dominio SaaS (M10)", () => {
@@ -124,14 +125,22 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
     expect(canAccessEntity("comunidades", "desconocido")).toBe(false);
   });
 
+  it("muestra la gestion unificada de roles y oculta el catalogo de permisos del menu", () => {
+    const platform = visibleSections("administrador").find(
+      (section) => section.labelKey === "sectionPlataforma"
+    );
+    expect(platform?.slugs).toContain("roles");
+    expect(platform?.slugs).not.toContain("permisos");
+  });
+
   it("propietario e inquilino reciben solo su portal, invitaciones y soporte", () => {
     for (const role of ["propietario", "inquilino"] as RoleCode[]) {
       expect(canAccessEntity("invitaciones", role)).toBe(true);
       expect(canAccessEntity("credenciales-qr", role)).toBe(true);
       expect(canAccessEntity("documentos", role)).toBe(true);
       expect(canAccessEntity("tickets", role)).toBe(true);
-      expect(canAccessEntity("pagos", role)).toBe(false);
-      expect(canAccessEntity("cargos", role)).toBe(false);
+      expect(canAccessEntity("pagos", role)).toBe(true);
+      expect(canAccessEntity("cargos", role)).toBe(true);
       expect(canAccessEntity("eventos-de-acceso", role)).toBe(false);
 
       const slugs = visibleSections(role).flatMap((section) => section.slugs);
@@ -180,12 +189,32 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
       "guardias-puntos-acceso", "sesiones-dispositivos",
       "eventos-de-acceso", "media-acceso",
     ];
+    for (const slug of access) {
+      expect(canAccessEntity(slug, "administrador")).toBe(true);
+    }
+    for (const slug of [
+      "puntos-acceso",
+      "dispositivos-acceso",
+      "guardias-puntos-acceso",
+      "sesiones-dispositivos",
+    ]) {
+      expect(canAccessEntity(slug, "superadmin")).toBe(true);
+    }
+    for (const slug of [
+      "visitantes",
+      "invitaciones",
+      "credenciales-qr",
+      "eventos-de-acceso",
+      "media-acceso",
+    ]) {
+      expect(canAccessEntity(slug, "superadmin")).toBe(false);
+    }
     for (const role of ["administrador", "superadmin"] as RoleCode[]) {
-      for (const slug of access) expect(canAccessEntity(slug, role)).toBe(true);
       const ids = availableModules(role).map((m) => m.id);
-      expect(ids).toContain("A01");
       expect(ids).toContain("A02");
     }
+    expect(availableModules("administrador").map((m) => m.id)).toContain("A01");
+    expect(availableModules("superadmin").map((m) => m.id)).not.toContain("A01");
     // Tesoreria y directiva quedan fuera del dominio Access.
     expect(canAccessEntity("visitantes", "tesoreria")).toBe(false);
     expect(canAccessEntity("eventos-de-acceso", "directiva")).toBe(false);
@@ -206,8 +235,9 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
       "documentos", "adjuntos", "permisos-documentos",
       "tickets", "tickets-eventos", "adjuntos-tickets",
     ];
-    for (const role of ["administrador", "superadmin"] as RoleCode[]) {
-      for (const slug of soporte) expect(canAccessEntity(slug, role)).toBe(true);
+    for (const slug of soporte) {
+      expect(canAccessEntity(slug, "administrador")).toBe(true);
+      expect(canAccessEntity(slug, "superadmin")).toBe(false);
     }
     // M08/M09 entran en la audiencia del administrador (seccion 04/05); el
     // superadmin abre las pantallas pero su catalogo de modulos es SaaS.
@@ -254,14 +284,14 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
     ]);
   });
 
-  it("comunicaciones (M07) es de administrador, tesoreria y superadmin", () => {
+  it("comunicaciones (M07) es de administrador y tesoreria", () => {
     const comunicaciones = [
       "plantillas-notificacion",
       "notificaciones",
       "deliveries-notificaciones",
       "consentimientos-notificaciones",
     ];
-    for (const role of ["administrador", "tesoreria", "superadmin"] as RoleCode[]) {
+    for (const role of ["administrador", "tesoreria"] as RoleCode[]) {
       for (const slug of comunicaciones) {
         expect(canAccessEntity(slug, role)).toBe(true);
       }
@@ -274,6 +304,7 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
     // ni la cartera (directiva es solo lectura; guardia y residentes no).
     for (const role of [
       "directiva",
+      "superadmin",
       "guardia",
       "propietario",
       "inquilino",
@@ -290,5 +321,16 @@ describe("matriz de acceso (seccion 04 del documento maestro)", () => {
     // La bitacora (A03) sigue sin abrirse a tesoreria: son pantallas
     // distintas dentro del mismo dominio 06.
     expect(canAccessEntity("auditorias-eventos", "tesoreria")).toBe(false);
+  });
+
+  it("cuando hay permisos de membresia, la pantalla y sus acciones usan el catalogo RBAC", () => {
+    const granted = ["invitaciones:read", "invitaciones:create"];
+    expect(canAccessEntity("invitaciones", "inquilino", granted)).toBe(true);
+    expect(canAccessEntity("pagos", "inquilino", granted)).toBe(false);
+    expect(canAccessEntity("invitaciones", "inquilino", granted, "create")).toBe(true);
+    expect(canAccessEntity("invitaciones", "inquilino", granted, "delete")).toBe(false);
+    expect(visibleSections("inquilino", granted).flatMap((s) => s.slugs)).toEqual([
+      "invitaciones",
+    ]);
   });
 });

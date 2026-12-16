@@ -17,12 +17,12 @@ import { BrandLogo } from "@/shared/ui/BrandLogo";
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const { t, lang, setLang } = useLocale();
-  const { session, signOut, role, roleLabel } = useAuth();
+  const { session, signOut, role, roleLabel, permissions } = useAuth();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
 
   const email = session?.user?.email ?? "";
-  const sections = visibleSections(role);
+  const sections = visibleSections(role, permissions);
 
   const nav = (
     <nav className="flex flex-col gap-5 p-4" aria-label={t.nav.menu}>
@@ -38,6 +38,21 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         {t.nav.dashboard}
       </Link>
+
+      {role === "guardia" ? (
+        <Link
+          to="/dashboard/garita"
+          onClick={() => setOpen(false)}
+          className={
+            "rounded-button px-3 py-2 text-label font-semibold transition " +
+            (pathname === "/dashboard/garita"
+              ? "bg-brand-900 text-white"
+              : "text-brand-900 hover:bg-brand-200/50")
+          }
+        >
+          {t.nav.gatehouse}
+        </Link>
+      ) : null}
 
       {sections.map((section) => (
         <div key={section.labelKey}>
@@ -60,7 +75,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                       : "text-brand-900 hover:bg-brand-200/50")
                   }
                 >
-                  {t.entities[slug as keyof typeof t.entities] ?? slug}
+                  {slug === "roles"
+                    ? t.nav.rolesAndPermissions
+                    : t.entities[slug as keyof typeof t.entities] ?? slug}
                 </Link>
               );
             })}

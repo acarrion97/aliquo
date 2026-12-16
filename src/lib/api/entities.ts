@@ -1906,7 +1906,6 @@ export const NAV_SECTIONS: NavSection[] = [
       "relaciones-unidad",
       "membresias",
       "roles",
-      "permisos",
       "importaciones",
     ],
   },
