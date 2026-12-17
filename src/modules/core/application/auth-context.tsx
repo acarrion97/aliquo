@@ -107,6 +107,33 @@ export function esVigente(m: Membresia, hoy = hoyStr()): boolean {
   return true;
 }
 
+export function effectivePermissionsForRoles(
+  roleIds: readonly number[],
+  rolePermissions: readonly RolPermiso[],
+  permissions: readonly Permiso[]
+): string[] {
+  const activeRoleIds = new Set(roleIds);
+  const activePermissionIds = new Set(
+    rolePermissions
+      .filter(
+        (assignment) =>
+          assignment.estado === "activo" && activeRoleIds.has(assignment.rol_id)
+      )
+      .map((assignment) => assignment.permiso_id)
+  );
+  return Array.from(
+    new Set(
+      permissions
+        .filter(
+          (permission) =>
+            permission.estado === "activo" &&
+            activePermissionIds.has(permission.permiso_id)
+        )
+        .map((permission) => permission.nombre)
+    )
+  );
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { push } = useToast();
   const { t } = useLocale();
@@ -210,19 +237,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       (m) => m.usuario_id === found.usuario_id && esVigente(m, hoy)
     );
 
-    const options: CommunityOption[] = [];
+    const membershipsByCommunity = new Map<number, Membresia[]>();
     for (const m of vigentes) {
-      if (options.some((o) => o.comunidad_id === m.comunidad_id)) continue;
-      const rolNombre = rolesById.get(m.rol_id)?.nombre ?? "Rol";
+      const communityMemberships =
+        membershipsByCommunity.get(m.comunidad_id) ?? [];
+      communityMemberships.push(m);
+      membershipsByCommunity.set(m.comunidad_id, communityMemberships);
+    }
+
+    const options: CommunityOption[] = [];
+    for (const [comunidadId, communityMemberships] of membershipsByCommunity) {
+      const primaryRoleId = communityMemberships[0].rol_id;
+      const rolNombre = rolesById.get(primaryRoleId)?.nombre ?? "Rol";
       options.push({
-        comunidad_id: m.comunidad_id,
+        comunidad_id: comunidadId,
         nombre:
-          comunidadesById.get(m.comunidad_id)?.nombre ??
-          "Comunidad #" + m.comunidad_id,
+          comunidadesById.get(comunidadId)?.nombre ??
+          "Comunidad #" + comunidadId,
         rol: normalizeRoleName(rolNombre),
         rolNombre,
-        rolId: m.rol_id,
-        permissions: permissionsByRole.get(m.rol_id) ?? [],
+        rolId: primaryRoleId,
+        permissions: effectivePermissionsForRoles(
+          communityMemberships.map((membership) => membership.rol_id),
+          rolPermisos,
+          permisos
+        ),
       });
     }
 

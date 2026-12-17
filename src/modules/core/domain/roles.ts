@@ -30,7 +30,13 @@ export const ROLE_LABELS: Record<RoleCode, string> = {
 
 /** Sinonimos aceptados por codigo (minusculas y sin acentos). */
 const SYNONYMS: Record<RoleCode, string[]> = {
-  superadmin: ["superadmin", "super admin", "super administrador", "superadministrador"],
+  superadmin: [
+    "superadmin",
+    "super admin",
+    "super administrador",
+    "superadministrador",
+    "superadmin aliquo",
+  ],
   administrador: ["administrador", "admin", "administracion", "gestor"],
   tesoreria: ["tesoreria", "tesorero", "treasury"],
   directiva: ["directiva", "directivo", "comite directivo", "comite", "board"],

@@ -99,7 +99,7 @@ export function RolePermissionsMatrix({
   assignments,
   permissions,
 }: Props) {
-  const { session, can } = useAuth();
+  const { session, can, reloadProfile } = useAuth();
   const { t } = useLocale();
   const { push } = useToast();
   const queryClient = useQueryClient();
@@ -158,6 +158,7 @@ export function RolePermissionsMatrix({
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["entity", "roles-permisos"] });
+      reloadProfile();
       push("success", t.resource.permissionUpdated);
     },
     onError: (error) => {
@@ -275,6 +276,7 @@ export function RolePermissionsMatrix({
       setSelectedAction("read");
       void queryClient.invalidateQueries({ queryKey: ["entity", "roles-permisos"] });
       void queryClient.invalidateQueries({ queryKey: ["entity", "permisos"] });
+      reloadProfile();
       push("success", t.resource.permissionAdded);
     },
     onError: (error) => {

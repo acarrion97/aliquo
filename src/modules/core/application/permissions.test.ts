@@ -16,6 +16,7 @@ describe("normalizeRoleName", () => {
     expect(normalizeRoleName("Guardia")).toBe("guardia");
     expect(normalizeRoleName("Inquilino / Residente")).toBe("inquilino");
     expect(normalizeRoleName("Super Admin")).toBe("superadmin");
+    expect(normalizeRoleName("Superadmin ALIQUO")).toBe("superadmin");
   });
 
   it("un rol no reconocido es 'desconocido' (defensa por defecto)", () => {
