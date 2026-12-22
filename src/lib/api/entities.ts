@@ -1291,7 +1291,6 @@ export const ENTITIES: Record<string, EntityCfg> = {
       { key: "comunidad_id", type: "relation", required: true },
       { key: "usuario_id", type: "relation", required: true },
       { key: "unidad_id", type: "relation", required: true },
-      { key: "visitante_id", type: "relation" },
       { key: "relacion_unidad_id", type: "relation" },
       {
         key: "tipo_invitacion",

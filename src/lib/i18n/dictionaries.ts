@@ -186,6 +186,8 @@ export const es = {
     selectOption: "Selecciona una opción…",
     noRelationOptions: "Sin registros disponibles",
     optionalPerson: "Completa estos datos solo si necesitas asociar una persona.",
+    visitorDataRequired:
+      "Ingresa los datos del visitante requerido para esta invitación.",
     personDataUnavailable:
       "No se pudieron cargar los datos de la persona asociada. Intenta de nuevo antes de guardar.",
     cleanupPersonError: "No se pudo limpiar la persona creada",
@@ -732,6 +734,8 @@ export const en: Dict = {
     selectOption: "Select an option…",
     noRelationOptions: "No options available",
     optionalPerson: "Fill in these details only if you need to associate a person.",
+    visitorDataRequired:
+      "Enter the visitor details required for this invitation.",
     personDataUnavailable:
       "The associated person's data could not be loaded. Try again before saving.",
     cleanupPersonError: "Could not remove the person that was created",

@@ -62,11 +62,19 @@ type PersonDraft = {
   body: Row;
   id?: number | string;
 };
+type VisitorDraft = {
+  body: Row;
+};
 
 const PERSON_FORM_PREFIX = "__person__";
+const VISITOR_FORM_PREFIX = "__visitor__";
 
 function personValueKey(relationKey: FieldKey, fieldKey: FieldKey): string {
   return `${PERSON_FORM_PREFIX}${relationKey}__${fieldKey}`;
+}
+
+function visitorValueKey(fieldKey: FieldKey): string {
+  return `${VISITOR_FORM_PREFIX}${fieldKey}`;
 }
 
 function isPersonRelation(field: { key: FieldKey; type: string }): boolean {
@@ -115,7 +123,8 @@ function str(value: unknown): string {
 function buildSchema(
   t: Dict,
   fields: EntityCfg["createFields"],
-  personRelations: EntityCfg["createFields"]
+  personRelations: EntityCfg["createFields"],
+  visitorEnabled: boolean
 ) {
   const shape: Record<string, z.ZodType> = {};
 
@@ -128,6 +137,17 @@ function buildSchema(
         required: relation.required ? field.required : false,
       }))
     ),
+    ...(visitorEnabled
+      ? ENTITIES.visitantes.createFields
+          .filter(
+            (field) =>
+              field.key !== "comunidad_id" && field.key !== "estado"
+          )
+          .map((field) => ({
+            ...field,
+            key: visitorValueKey(field.key),
+          }))
+      : []),
   ];
 
   for (const field of schemaFields) {
@@ -351,9 +371,10 @@ export function ResourceView({
     () => personRelationFields(formFields),
     [formFields]
   );
+  const visitorEnabled = !editingRow && slug === "invitaciones";
   const schema = useMemo(
-    () => buildSchema(t, formFields, personFields),
-    [t, formFields, personFields]
+    () => buildSchema(t, formFields, personFields, visitorEnabled),
+    [t, formFields, personFields, visitorEnabled]
   );
   const form = useForm<FormValues>({
     resolver: zodResolver(schema) as unknown as Resolver<FormValues>,
@@ -594,9 +615,11 @@ export function ResourceView({
     mutationFn: async ({
       body,
       personDrafts,
+      visitorDraft,
     }: {
       body: Row;
       personDrafts: PersonDraft[];
+      visitorDraft?: VisitorDraft;
     }) => {
       // El alta de un adjunto de ticket sube el archivo y crea el registro
       // "adjuntos" en el mismo guardado: no se elige un adjunto existente.
@@ -605,6 +628,7 @@ export function ResourceView({
       let uploadedPath: string | null = null;
       let createdAdjuntoId: number | null = null;
       const createdPersonIds: Array<number | string> = [];
+      let createdVisitorId: number | string | null = null;
 
       if (slug === "adjuntos" || linkToTicket) {
         if (!selectedDocumentFile) {
@@ -630,6 +654,16 @@ export function ResourceView({
           }
           createdPersonIds.push(person.persona_id as number | string);
           payload[draft.fieldKey] = Number(person.persona_id);
+        }
+
+        if (visitorDraft) {
+          const created = await api.create("visitantes", visitorDraft.body, token);
+          const visitor = (created.data as Row | undefined) ?? undefined;
+          if (visitor?.visitante_id == null) {
+            throw new Error(t.common.error);
+          }
+          createdVisitorId = visitor.visitante_id as number | string;
+          payload.visitante_id = Number(visitor.visitante_id);
         }
 
         if (linkToTicket) {
@@ -683,6 +717,13 @@ export function ResourceView({
             cleanup.push(t.resource.cleanupPersonError);
           }
         }
+        if (createdVisitorId != null) {
+          try {
+            await api.remove("visitantes", Number(createdVisitorId), token);
+          } catch {
+            cleanup.push(t.resource.cleanupPersonError);
+          }
+        }
         if (uploadedPath) {
           try {
             await removeDocumentFile(uploadedPath);
@@ -707,6 +748,9 @@ export function ResourceView({
       void queryClient.invalidateQueries({ queryKey: ["entity", slug] });
       if (personFields.length > 0) {
         void queryClient.invalidateQueries({ queryKey: ["entity", "personas"] });
+      }
+      if (slug === "invitaciones") {
+        void queryClient.invalidateQueries({ queryKey: ["entity", "visitantes"] });
       }
       if (slug === "adjuntos-tickets") {
         // El alta crea ademas el registro "adjuntos" enlazado al ticket.
@@ -881,6 +925,13 @@ export function ResourceView({
     for (const field of cfg.createFields) {
       initial[field.key] = field.type === "boolean" ? false : "";
     }
+    if (slug === "invitaciones") {
+      for (const field of ENTITIES.visitantes.createFields) {
+        if (field.key === "comunidad_id" || field.key === "estado") continue;
+        initial[visitorValueKey(field.key)] =
+          field.type === "boolean" ? false : "";
+      }
+    }
     for (const relation of personRelationFields(cfg.createFields)) {
       for (const field of ENTITIES.personas.createFields) {
         initial[personValueKey(relation.key, field.key)] =
@@ -1026,6 +1077,27 @@ export function ResourceView({
       }
     }
 
+    let visitorDraft: VisitorDraft | undefined;
+    if (!editingRow && visitorEnabled) {
+      const visitorBody: Row = {};
+      for (const field of ENTITIES.visitantes.createFields) {
+        if (field.key === "comunidad_id" || field.key === "estado") continue;
+        const value = values[visitorValueKey(field.key)];
+        if (value === "" || value === undefined || value === null) continue;
+        visitorBody[field.key] =
+          field.type === "number" || field.type === "relation"
+            ? Number(value)
+            : value;
+      }
+      visitorDraft = {
+        body: {
+          ...visitorBody,
+          comunidad_id: body.comunidad_id,
+          estado: "activo",
+        },
+      };
+    }
+
     if (editingRow) {
       const id = editingRow[cfg.idKey];
       if (id != null) {
@@ -1037,7 +1109,7 @@ export function ResourceView({
       }
       return;
     }
-    createMutation.mutate({ body, personDrafts });
+    createMutation.mutate({ body, personDrafts, visitorDraft });
   }
 
   /* ---------- celdas ---------- */
@@ -1714,6 +1786,71 @@ export function ResourceView({
               />
             );
           })}
+          {visitorEnabled && (
+            <section className="sm:col-span-2 rounded-card border border-brand-200 bg-white p-4">
+              <h3 className="mb-1 text-label font-bold text-brand-900">
+                {t.entities.visitantes}
+              </h3>
+              <p className="mb-3 text-caption text-slate-brand">
+                {t.resource.visitorDataRequired}
+              </p>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {ENTITIES.visitantes.createFields
+                  .filter(
+                    (field) =>
+                      field.key !== "comunidad_id" && field.key !== "estado"
+                  )
+                  .map((visitorField) => {
+                    const key = visitorValueKey(visitorField.key);
+                    const visitorError = form.formState.errors[
+                      key
+                    ]?.message as string | undefined;
+                    const visitorLabel = t.fields[visitorField.key];
+
+                    if (visitorField.type === "select") {
+                      return (
+                        <Select
+                          key={key}
+                          label={visitorLabel}
+                          options={(visitorField.options ?? []).map(
+                            (option) => ({ value: option, label: option })
+                          )}
+                          placeholder={t.resource.selectOption}
+                          error={visitorError}
+                          disabled={
+                            createMutation.isPending ||
+                            updateMutation.isPending
+                          }
+                          {...form.register(key)}
+                        />
+                      );
+                    }
+
+                    const inputType =
+                      visitorField.type === "number"
+                        ? "number"
+                        : visitorField.type === "email"
+                          ? "email"
+                          : visitorField.type === "date"
+                            ? "date"
+                            : "text";
+                    return (
+                      <Input
+                        key={key}
+                        label={visitorLabel}
+                        type={inputType}
+                        error={visitorError}
+                        disabled={
+                          createMutation.isPending ||
+                          updateMutation.isPending
+                        }
+                        {...form.register(key)}
+                      />
+                    );
+                  })}
+              </div>
+            </section>
+          )}
         </form>
       </Dialog>
 
