@@ -227,7 +227,7 @@ export function ResourceView({
   parentFilter?: ParentFilter;
 }) {
   const cfg = ENTITIES[slug];
-  const { session, can, usuario } = useAuth();
+  const { session, can, usuario, activeCommunity } = useAuth();
   const { t, lang } = useLocale();
   const { push } = useToast();
   const token = session?.access_token ?? null;
@@ -367,6 +367,15 @@ export function ResourceView({
   const formFields = editingRow
     ? (cfg.updateFields ?? cfg.createFields)
     : cfg.createFields;
+  const visibleFormFields =
+    !editingRow && slug === "invitaciones"
+      ? formFields.filter(
+          (field) =>
+            field.key !== "comunidad_id" &&
+            field.key !== "usuario_id" &&
+            field.key !== "relacion_unidad_id"
+        )
+      : formFields;
   const personFields = useMemo(
     () => personRelationFields(formFields),
     [formFields]
@@ -926,6 +935,12 @@ export function ResourceView({
       initial[field.key] = field.type === "boolean" ? false : "";
     }
     if (slug === "invitaciones") {
+      if (activeCommunity?.comunidad_id != null) {
+        initial.comunidad_id = String(activeCommunity.comunidad_id);
+      }
+      if (usuario?.usuario_id != null) {
+        initial.usuario_id = String(usuario.usuario_id);
+      }
       for (const field of ENTITIES.visitantes.createFields) {
         if (field.key === "comunidad_id" || field.key === "estado") continue;
         initial[visitorValueKey(field.key)] =
@@ -1029,6 +1044,14 @@ export function ResourceView({
         body[field.key] = JSON.parse(value);
       } else {
         body[field.key] = value;
+      }
+    }
+    if (!editingRow && slug === "invitaciones") {
+      if (activeCommunity?.comunidad_id != null) {
+        body.comunidad_id = activeCommunity.comunidad_id;
+      }
+      if (usuario?.usuario_id != null) {
+        body.usuario_id = usuario.usuario_id;
       }
     }
 
@@ -1534,7 +1557,7 @@ export function ResourceView({
           className="grid grid-cols-1 gap-4 sm:grid-cols-2"
           noValidate
         >
-          {formFields.map((field) => {
+          {visibleFormFields.map((field) => {
             const error = form.formState.errors[field.key]?.message as
               | string
               | undefined;
