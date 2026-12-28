@@ -172,6 +172,7 @@ export const es = {
     notificaciones: "Notificaciones",
     "deliveries-notificaciones": "Entregas de notificación",
     "consentimientos-notificaciones": "Consentimientos de notificación",
+    "configuracion-canales": "Configuración de canales",
   },
   resource: {
     searchPlaceholder: "Buscar en la tabla…",
@@ -720,6 +721,7 @@ export const en: Dict = {
     notificaciones: "Notifications",
     "deliveries-notificaciones": "Notification deliveries",
     "consentimientos-notificaciones": "Notification consents",
+    "configuracion-canales": "Channel settings",
   },
   resource: {
     searchPlaceholder: "Search the table…",

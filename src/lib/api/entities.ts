@@ -1962,6 +1962,7 @@ export const NAV_SECTIONS: NavSection[] = [
       "plantillas-notificacion",
       "notificaciones",
       "consentimientos-notificaciones",
+      "configuracion-canales",
     ],
   },
 ];

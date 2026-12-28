@@ -70,6 +70,7 @@ const ALL_SCREENS = [
   "notificaciones",
   "deliveries-notificaciones",
   "consentimientos-notificaciones",
+  "configuracion-canales",
 ] as const;
 
 /**
@@ -122,6 +123,7 @@ const COMUNICACIONES_SCREENS = [
   "notificaciones",
   "deliveries-notificaciones",
   "consentimientos-notificaciones",
+  "configuracion-canales",
 ] as const;
 
 /** Invitaciones que el residente puede gestionar desde su portal. */
@@ -192,6 +194,7 @@ export function canAccessEntity(
   permissions?: readonly string[],
   action: PermissionAction = "read"
 ): boolean {
+  if (slug === "configuracion-canales") return role === "administrador";
   if (permissions) return permissions.includes(`${slug}:${action}`);
   return ENTITY_ACCESS[role].includes(slug);
 }
