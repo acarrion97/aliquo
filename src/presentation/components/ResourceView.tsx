@@ -40,7 +40,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { formatDate, formatMoney } from "@/shared/utils/format";
-import { AdjuntoField, type ExtractedFileMeta } from "@/components/AdjuntoField";
+import { AdjuntoField, extractFileMetadata, type ExtractedFileMeta } from "@/components/AdjuntoField";
 import { RolePermissionsMatrix } from "@/presentation/components/RolePermissionsMatrix";
 import {
   isViewableFile,
@@ -93,6 +93,38 @@ const PAYMENT_TRANSITIONS: Record<string, string[]> = {
   en_revision: ["confirmado", "rechazado"],
 };
 const TICKET_STATUSES = ["abierto", "en_proceso", "resuelto", "cerrado"];
+const AUDIT_USER_FIELDS = new Set([
+  "creado_por",
+  "creado_por_id",
+  "creado_por_usuario_id",
+  "created_by",
+  "reportado_por",
+  "modificado_por",
+  "actualizado_por",
+  "updated_by",
+]);
+
+function countCsvDataRows(content: string): number {
+  let rows = 0;
+  let inQuotes = false;
+  let hasContent = false;
+  for (let index = 0; index < content.length; index += 1) {
+    const char = content[index];
+    if (char === '"') {
+      if (inQuotes && content[index + 1] === '"') index += 1;
+      else inQuotes = !inQuotes;
+      hasContent = true;
+    } else if ((char === "\n" || char === "\r") && !inQuotes) {
+      if (hasContent) rows += 1;
+      hasContent = false;
+      if (char === "\r" && content[index + 1] === "\n") index += 1;
+    } else if (!/\s/.test(char)) {
+      hasContent = true;
+    }
+  }
+  if (hasContent) rows += 1;
+  return Math.max(0, rows - 1);
+}
 
 /**
  * Campos de Cobranzas (Documento Maestro v2.3, 10.3) cuya lista de opciones
@@ -236,6 +268,10 @@ export function ResourceView({
   const [queryText, setQueryText] = useState("");
   const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importType, setImportType] = useState("unidades");
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importPending, setImportPending] = useState(false);
   const [createFormKey, setCreateFormKey] = useState(0);
   const [editingRow, setEditingRow] = useState<Row | null>(null);
   const [selectedDocumentFile, setSelectedDocumentFile] = useState<File | null>(
@@ -367,15 +403,17 @@ export function ResourceView({
   const formFields = editingRow
     ? (cfg.updateFields ?? cfg.createFields)
     : cfg.createFields;
-  const visibleFormFields =
-    !editingRow && slug === "invitaciones"
-      ? formFields.filter(
-          (field) =>
-            field.key !== "comunidad_id" &&
-            field.key !== "usuario_id" &&
-            field.key !== "relacion_unidad_id"
-        )
-      : formFields;
+  const visibleFormFields = formFields.filter((field) => {
+    if (AUDIT_USER_FIELDS.has(field.key)) return false;
+    if (!editingRow && activeCommunity && field.key === "comunidad_id") {
+      return false;
+    }
+    if (
+      !editingRow && slug === "invitaciones" &&
+      ["usuario_id", "relacion_unidad_id"].includes(field.key)
+    ) return false;
+    return true;
+  });
   const personFields = useMemo(
     () => personRelationFields(formFields),
     [formFields]
@@ -934,6 +972,16 @@ export function ResourceView({
     for (const field of cfg.createFields) {
       initial[field.key] = field.type === "boolean" ? false : "";
     }
+    if (activeCommunity && cfg.createFields.some((field) => field.key === "comunidad_id")) {
+      initial.comunidad_id = String(activeCommunity.comunidad_id);
+    }
+    if (usuario?.usuario_id != null) {
+      for (const field of cfg.createFields) {
+        if (AUDIT_USER_FIELDS.has(field.key)) {
+          initial[field.key] = String(usuario.usuario_id);
+        }
+      }
+    }
     if (slug === "invitaciones") {
       if (activeCommunity?.comunidad_id != null) {
         initial.comunidad_id = String(activeCommunity.comunidad_id);
@@ -1044,6 +1092,16 @@ export function ResourceView({
         body[field.key] = JSON.parse(value);
       } else {
         body[field.key] = value;
+      }
+    }
+    if (!editingRow && activeCommunity && cfg.createFields.some((field) => field.key === "comunidad_id")) {
+      body.comunidad_id = activeCommunity.comunidad_id;
+    }
+    if (!editingRow && usuario?.usuario_id != null) {
+      for (const field of cfg.createFields) {
+        if (AUDIT_USER_FIELDS.has(field.key)) {
+          body[field.key] = usuario.usuario_id;
+        }
       }
     }
     if (!editingRow && slug === "invitaciones") {
@@ -1363,6 +1421,76 @@ export function ResourceView({
     );
   }
 
+  async function submitImport() {
+    if (!importFile || importPending) return;
+    if (activeCommunity?.comunidad_id == null || usuario?.usuario_id == null) {
+      push("error", "Se requiere un usuario y una comunidad activos para registrar la importación.");
+      return;
+    }
+
+    setImportPending(true);
+    let storagePath: string | null = null;
+    let adjuntoId: number | null = null;
+    try {
+      const metadata = await extractFileMetadata(importFile, String(activeCommunity.comunidad_id));
+      await uploadDocumentFile(metadata.storage_path, importFile, metadata.mime_type);
+      storagePath = metadata.storage_path;
+
+      const adjuntoResponse = await api.create("adjuntos", {
+        comunidad_id: activeCommunity.comunidad_id,
+        subido_por: usuario.usuario_id,
+        ...metadata,
+        estado_escaneo: "pendiente",
+        estado: "activo",
+      }, token);
+      const adjunto = adjuntoResponse.data as Row | undefined;
+      adjuntoId = Number(adjunto?.adjunto_id ?? 0);
+      if (!Number.isFinite(adjuntoId) || adjuntoId <= 0) {
+        throw new Error(t.adjunto.createRecordError);
+      }
+
+      const filasTotal = importFile.name.toLowerCase().endsWith(".csv")
+        ? countCsvDataRows(await importFile.text())
+        : 0;
+      await api.create("importaciones", {
+        comunidad_id: activeCommunity.comunidad_id,
+        tipo: importType,
+        adjunto_id: adjuntoId,
+        filas_total: filasTotal,
+        filas_ok: 0,
+        filas_error: 0,
+        creado_por: usuario.usuario_id,
+        estado: "pendiente",
+      }, token);
+
+      setImportOpen(false);
+      setImportFile(null);
+      push("success", "Importación registrada correctamente.");
+      void queryClient.invalidateQueries({ queryKey: ["entity", "importaciones"] });
+      void queryClient.invalidateQueries({ queryKey: ["entity", "adjuntos"] });
+    } catch (error) {
+      const cleanup: string[] = [];
+      if (adjuntoId != null) {
+        try {
+          await api.remove("adjuntos", adjuntoId, token);
+        } catch {
+          cleanup.push(t.adjunto.cleanupRecordError);
+        }
+      }
+      if (storagePath) {
+        try {
+          await removeDocumentFile(storagePath);
+        } catch {
+          cleanup.push(t.adjunto.cleanupError);
+        }
+      }
+      const message = error instanceof Error ? error.message : t.common.error;
+      push("error", cleanup.length > 0 ? `${message} · ${cleanup.join(" · ")}` : message);
+    } finally {
+      setImportPending(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
       {!isRolePermissionsDetail && (
@@ -1393,7 +1521,9 @@ export function ResourceView({
               }}
             />
           </div>
-          {canCreate && (
+          {slug === "importaciones" && canCreate ? (
+            <Button onClick={() => { setImportFile(null); setImportOpen(true); }}>+ Importar archivo</Button>
+          ) : canCreate && (
             <Button onClick={openCreate}>+ {t.resource.newRecord}</Button>
           )}
         </div>
@@ -1516,6 +1646,43 @@ export function ResourceView({
           )}
         </>
       )}
+
+      {/* Alta de registro */}
+      <Dialog
+        open={slug === "importaciones" && importOpen}
+        onClose={() => { if (!importPending) setImportOpen(false); }}
+        title="Importar datos"
+        className="max-w-lg"
+        dismissible={!importPending}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" disabled={importPending} onClick={() => setImportOpen(false)}>Cancelar</Button>
+            <Button disabled={!importFile} loading={importPending} onClick={() => void submitImport()}>Importar filas</Button>
+          </div>
+        }
+      >
+        <div className="space-y-5">
+          <p className="text-label leading-relaxed text-slate-brand">Carga un CSV para agregar información a la comunidad activa. Las columnas deben usar los nombres de campos del sistema.</p>
+          <label className="block text-label font-semibold text-brand-900" htmlFor="import-type">Tipo de información</label>
+          <select id="import-type" value={importType} onChange={(event) => setImportType(event.target.value)} className="-mt-3 w-full rounded-input border border-brand-200 bg-white px-3 py-2.5 text-label text-brand-900 outline-none focus:border-brand-500">
+            <option value="unidades">Unidades</option>
+            <option value="personas">Personas</option>
+            <option value="usuarios">Usuarios</option>
+          </select>
+          <label htmlFor="import-file" className="flex min-h-[68px] cursor-pointer items-center justify-center rounded-card border border-dashed border-brand-400 bg-brand-50/40 px-4 text-center text-label font-semibold text-brand-900 transition hover:bg-brand-50">
+            {importFile ? importFile.name : "Seleccionar archivo Excel .xlsx o .csv"}
+          </label>
+          <input id="import-file" type="file" accept=".csv,.xlsx" disabled={importPending} className="sr-only" onChange={(event) => setImportFile(event.target.files?.[0] ?? null)} />
+          <div className="text-caption leading-relaxed text-slate-brand">
+            <p>Campos requeridos para {importType}: nombre, codigo, tipo, monto_base, torre_bloque, estado. La comunidad activa se asigna automáticamente.</p>
+            <button type="button" className="mt-2 font-semibold text-brand-700 underline underline-offset-2" onClick={() => {
+              const content = "nombre,codigo,tipo,monto_base,torre_bloque,estado\n";
+              const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
+              const anchor = document.createElement("a"); anchor.href = url; anchor.download = `plantilla-${importType}.csv`; anchor.click(); URL.revokeObjectURL(url);
+            }}>Descargar plantilla CSV</button>
+          </div>
+        </div>
+      </Dialog>
 
       {/* Alta de registro */}
       <Dialog
