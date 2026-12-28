@@ -1634,7 +1634,10 @@ export function ResourceView({
                           {t.common.edit}
                         </button>
                       )}
-                      {slug === "importaciones" && canCreate && str(row.estado) === "pendiente" && (
+                      {slug === "importaciones" && canCreate && (
+                        str(row.estado) === "pendiente" ||
+                        (str(row.estado) === "error" && Number(row.filas_ok ?? 0) === 0)
+                      ) && (
                         <button
                           type="button"
                           disabled={retryingImportId === Number(row.importacion_id)}
