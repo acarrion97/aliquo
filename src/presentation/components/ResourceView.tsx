@@ -272,6 +272,7 @@ export function ResourceView({
   const [importType, setImportType] = useState("unidades");
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importPending, setImportPending] = useState(false);
+  const [retryingImportId, setRetryingImportId] = useState<number | null>(null);
   const [createFormKey, setCreateFormKey] = useState(0);
   const [editingRow, setEditingRow] = useState<Row | null>(null);
   const [selectedDocumentFile, setSelectedDocumentFile] = useState<File | null>(
@@ -1274,6 +1275,7 @@ export function ResourceView({
     canTransitionPayment ||
     canRevokeInvitation ||
     visibleDetailTabs.length > 0 ||
+    (slug === "importaciones" && canCreate) ||
     canShare;
 
   const detailTabsItems: TabItem[] = detailRow
@@ -1431,6 +1433,7 @@ export function ResourceView({
     setImportPending(true);
     let storagePath: string | null = null;
     let adjuntoId: number | null = null;
+    let importId: number | null = null;
     try {
       const metadata = await extractFileMetadata(importFile, String(activeCommunity.comunidad_id));
       await uploadDocumentFile(metadata.storage_path, importFile, metadata.mime_type);
@@ -1452,7 +1455,7 @@ export function ResourceView({
       const filasTotal = importFile.name.toLowerCase().endsWith(".csv")
         ? countCsvDataRows(await importFile.text())
         : 0;
-      await api.create("importaciones", {
+      const importResponse = await api.create("importaciones", {
         comunidad_id: activeCommunity.comunidad_id,
         tipo: importType,
         adjunto_id: adjuntoId,
@@ -1462,32 +1465,86 @@ export function ResourceView({
         creado_por: usuario.usuario_id,
         estado: "pendiente",
       }, token);
+      importId = Number((importResponse.data as Row | undefined)?.importacion_id ?? 0);
+      if (!Number.isFinite(importId) || importId <= 0) {
+        throw new Error("No se pudo obtener el identificador de la importación.");
+      }
+
+      const result = await api.processImport(importId, importFile, token);
 
       setImportOpen(false);
       setImportFile(null);
-      push("success", "Importación registrada correctamente.");
+      if (result.estado === "error") {
+        push("warning", `Importación procesada con ${String(result.filas_error ?? 0)} filas con error.`);
+      } else {
+        push("success", `Importación completada: ${String(result.filas_ok ?? 0)} filas agregadas.`);
+      }
       void queryClient.invalidateQueries({ queryKey: ["entity", "importaciones"] });
       void queryClient.invalidateQueries({ queryKey: ["entity", "adjuntos"] });
+      void queryClient.invalidateQueries({ queryKey: ["entity", "unidades"] });
+      void queryClient.invalidateQueries({ queryKey: ["entity", "errores-importacion"] });
     } catch (error) {
       const cleanup: string[] = [];
-      if (adjuntoId != null) {
-        try {
-          await api.remove("adjuntos", adjuntoId, token);
-        } catch {
-          cleanup.push(t.adjunto.cleanupRecordError);
+      if (importId == null) {
+        if (adjuntoId != null) {
+          try {
+            await api.remove("adjuntos", adjuntoId, token);
+          } catch {
+            cleanup.push(t.adjunto.cleanupRecordError);
+          }
         }
-      }
-      if (storagePath) {
-        try {
-          await removeDocumentFile(storagePath);
-        } catch {
-          cleanup.push(t.adjunto.cleanupError);
+        if (storagePath) {
+          try {
+            await removeDocumentFile(storagePath);
+          } catch {
+            cleanup.push(t.adjunto.cleanupError);
+          }
         }
       }
       const message = error instanceof Error ? error.message : t.common.error;
-      push("error", cleanup.length > 0 ? `${message} · ${cleanup.join(" · ")}` : message);
+      const registeredMessage = importId != null
+        ? `La importación #${importId} quedó registrada, pero no se pudo procesar. Puedes reintentar desde sus acciones.`
+        : message;
+      push("error", cleanup.length > 0 ? `${registeredMessage} · ${cleanup.join(" · ")}` : registeredMessage);
+      if (importId != null) {
+        setImportOpen(false);
+        setImportFile(null);
+        void queryClient.invalidateQueries({ queryKey: ["entity", "importaciones"] });
+      }
     } finally {
       setImportPending(false);
+    }
+  }
+
+  async function retryImport(row: Row) {
+    const importId = Number(row.importacion_id);
+    const adjuntoId = Number(row.adjunto_id);
+    const attachment = relations?.adjuntos?.find(
+      (item) => Number(item.adjunto_id) === adjuntoId
+    );
+    const path = str(attachment?.storage_path);
+    if (!Number.isFinite(importId) || !path) {
+      push("error", "No se encontró el archivo adjunto de esta importación.");
+      return;
+    }
+    setRetryingImportId(importId);
+    try {
+      const response = await fetch(objectUrl(path));
+      if (!response.ok) throw new Error("No se pudo descargar el archivo para reintentar.");
+      const blob = await response.blob();
+      const fileName = path.split("/").pop() || `importacion-${importId}.csv`;
+      const file = new File([blob], fileName, { type: str(attachment?.mime_type) || "text/csv" });
+      const result = await api.processImport(importId, file, token);
+      push(result.estado === "error" ? "warning" : "success", result.estado === "error"
+        ? `Importación procesada con ${String(result.filas_error ?? 0)} filas con error.`
+        : `Importación completada: ${String(result.filas_ok ?? 0)} filas agregadas.`);
+      void queryClient.invalidateQueries({ queryKey: ["entity", "importaciones"] });
+      void queryClient.invalidateQueries({ queryKey: ["entity", "unidades"] });
+      void queryClient.invalidateQueries({ queryKey: ["entity", "errores-importacion"] });
+    } catch (error) {
+      push("error", error instanceof Error ? error.message : t.common.error);
+    } finally {
+      setRetryingImportId(null);
     }
   }
 
@@ -1577,6 +1634,16 @@ export function ResourceView({
                           {t.common.edit}
                         </button>
                       )}
+                      {slug === "importaciones" && canCreate && str(row.estado) === "pendiente" && (
+                        <button
+                          type="button"
+                          disabled={retryingImportId === Number(row.importacion_id)}
+                          onClick={() => void retryImport(row)}
+                          className="rounded-button px-3 py-1.5 text-caption font-semibold text-brand-700 transition hover:bg-brand-50 disabled:opacity-60"
+                        >
+                          {retryingImportId === Number(row.importacion_id) ? "Procesando…" : "Procesar"}
+                        </button>
+                      )}
                       {canTransitionPayment &&
                         (PAYMENT_TRANSITIONS[str(row.estado)] ?? []).length > 0 && (
                           <button
@@ -1662,17 +1729,15 @@ export function ResourceView({
         }
       >
         <div className="space-y-5">
-          <p className="text-label leading-relaxed text-slate-brand">Carga un CSV para agregar información a la comunidad activa. Las columnas deben usar los nombres de campos del sistema.</p>
+          <p className="text-label leading-relaxed text-slate-brand">Carga un archivo CSV para agregar unidades a la comunidad activa. Las columnas deben usar los nombres de campos del sistema.</p>
           <label className="block text-label font-semibold text-brand-900" htmlFor="import-type">Tipo de información</label>
           <select id="import-type" value={importType} onChange={(event) => setImportType(event.target.value)} className="-mt-3 w-full rounded-input border border-brand-200 bg-white px-3 py-2.5 text-label text-brand-900 outline-none focus:border-brand-500">
             <option value="unidades">Unidades</option>
-            <option value="personas">Personas</option>
-            <option value="usuarios">Usuarios</option>
           </select>
           <label htmlFor="import-file" className="flex min-h-[68px] cursor-pointer items-center justify-center rounded-card border border-dashed border-brand-400 bg-brand-50/40 px-4 text-center text-label font-semibold text-brand-900 transition hover:bg-brand-50">
-            {importFile ? importFile.name : "Seleccionar archivo Excel .xlsx o .csv"}
+            {importFile ? importFile.name : "Seleccionar archivo CSV .csv"}
           </label>
-          <input id="import-file" type="file" accept=".csv,.xlsx" disabled={importPending} className="sr-only" onChange={(event) => setImportFile(event.target.files?.[0] ?? null)} />
+          <input id="import-file" type="file" accept=".csv,text/csv" disabled={importPending} className="sr-only" onChange={(event) => setImportFile(event.target.files?.[0] ?? null)} />
           <div className="text-caption leading-relaxed text-slate-brand">
             <p>Campos requeridos para {importType}: nombre, codigo, tipo, monto_base, torre_bloque, estado. La comunidad activa se asigna automáticamente.</p>
             <button type="button" className="mt-2 font-semibold text-brand-700 underline underline-offset-2" onClick={() => {

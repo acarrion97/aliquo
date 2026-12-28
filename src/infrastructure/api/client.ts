@@ -36,14 +36,15 @@ export async function apiRequest<T>(
 
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = "Bearer " + token;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+  if (body !== undefined && !isFormData) headers["Content-Type"] = "application/json";
 
   let res: Response;
   try {
     res = await fetch(buildUrl(path, query), {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body !== undefined ? (isFormData ? body as FormData : JSON.stringify(body)) : undefined,
     });
   } catch {
     throw new ApiError("network_error", "No se pudo conectar con la API", 0);
@@ -94,6 +95,15 @@ export const api = {
   },
   create(entity: string, body: unknown, token?: string | null) {
     return apiRequest<Row>("/api/v1/" + entity, { method: "POST", body, token });
+  },
+  processImport(id: number | string, file: File, token?: string | null) {
+    const body = new FormData();
+    body.append("file", file);
+    return apiRequest<Row>(`/api/v1/importaciones/${id}/procesar`, {
+      method: "POST",
+      body,
+      token,
+    });
   },
   update(
     entity: string,

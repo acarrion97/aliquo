@@ -761,6 +761,7 @@ export const ENTITIES: Record<string, EntityCfg> = {
     columns: [
       { key: "importacion_id", kind: "number" },
       { key: "comunidad_id", kind: "relation" },
+      { key: "adjunto_id", kind: "relation" },
       { key: "tipo" },
       { key: "filas_total", kind: "number" },
       { key: "filas_ok", kind: "number" },
