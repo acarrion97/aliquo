@@ -85,9 +85,10 @@ const Context = createContext<AuthCtx | null>(null);
 
 /** Configuracion de Supabase: detectable en render, sin efectos. */
 const CONFIG_ERROR: string | null =
-  !env.supabaseUrl || !env.supabaseAnonKey
+  env.supabaseBrowserKeyError ??
+  (!env.supabaseUrl || !env.supabaseAnonKey
     ? "Falta VITE_SUPABASE_URL o VITE_SUPABASE_ANON_KEY (copia .env.example a .env.local)"
-    : null;
+    : null);
 
 /** Fecha local en formato YYYY-MM-DD para comparar vigencias. */
 export function hoyStr(): string {

@@ -18,6 +18,9 @@ export function getSupabase(): SupabaseClient {
         "Falta VITE_SUPABASE_URL o VITE_SUPABASE_ANON_KEY (copia .env.example a .env.local)"
       );
     }
+    if (env.supabaseBrowserKeyError) {
+      throw new Error(env.supabaseBrowserKeyError);
+    }
     client = createBrowserClient(env.supabaseUrl, env.supabaseAnonKey);
   }
   return client;
