@@ -9,10 +9,24 @@ import { Button } from "@/shared/ui/Button";
 import { Input } from "@/shared/ui/Input";
 
 type CredentialField = { id: string; label: string; secret?: boolean; placeholder?: string };
+type GoogleMode = "service_account" | "oauth" | "none";
+type ChannelState = {
+  configurado: boolean;
+  conectado?: boolean;
+  servicio_configurado?: boolean;
+  modo?: GoogleMode;
+  servicio_error?: string;
+  alcance?: "empresa" | "comunidad";
+  empresa_id?: number;
+  calendar_id?: string;
+  service_account_email?: string;
+  redirect_uri?: string;
+};
+
 const channels: { id: string; name: string; description: string; icon: typeof Mail; fields: CredentialField[]; help: string }[] = [
-  { id: "google-calendar", name: "Google Calendar", description: "Conecta un calendario y crea eventos de prueba.", icon: CalendarDays, fields: [
-    { id: "client_id", label: "ID de cliente OAuth 2.0" }, { id: "client_secret", label: "Secreto de cliente OAuth 2.0", secret: true }, { id: "calendar_id", label: "ID del calendario", placeholder: "primary" },
-  ], help: "En Google Cloud Console habilita Calendar API, configura la pantalla de consentimiento OAuth y agrega la URI de retorno indicada por tu API." },
+  { id: "google-calendar", name: "Google Calendar", description: "Conecta el calendario de la empresa y crea eventos de prueba.", icon: CalendarDays, fields: [
+    { id: "calendar_id", label: "ID del calendario", placeholder: "primary" },
+  ], help: "Las credenciales del servicio de Google se configuran en el archivo .env del servidor de API. Aquí solo se define el calendario de esta empresa." },
   { id: "correo", name: "Correo electrónico", description: "Envía una prueba con Resend.", icon: Mail, fields: [
     { id: "api_key", label: "Clave API de Resend", secret: true }, { id: "remitente", label: "Remitente verificado", placeholder: "ALIQUO <avisos@tudominio.com>" },
   ], help: "En Resend crea una API key y verifica el dominio que usarás como remitente." },
@@ -23,14 +37,13 @@ const channels: { id: string; name: string; description: string; icon: typeof Ma
     { id: "account_sid", label: "Twilio Account SID" }, { id: "auth_token", label: "Twilio Auth Token", secret: true }, { id: "remitente", label: "Número emisor", placeholder: "+593..." },
   ], help: "En Twilio Console copia Account SID y Auth Token y registra el número emisor. Las cuentas trial deben verificar el destino." },
 ];
-type ChannelState = { configurado: boolean; conectado?: boolean; redirect_uri?: string };
 
 export default function ChannelSettingsPage() {
   const { session, activeCommunity } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [configured, setConfigured] = useState<Record<string, boolean>>({});
   const [connected, setConnected] = useState<Record<string, boolean>>({});
-  const [googleRedirect, setGoogleRedirect] = useState("");
+  const [googleState, setGoogleState] = useState<ChannelState | null>(null);
   const [values, setValues] = useState<Record<string, Record<string, string>>>({});
   const [recipients, setRecipients] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<Record<string, string>>({});
@@ -42,6 +55,8 @@ export default function ChannelSettingsPage() {
   useEffect(() => {
     if (!token || !communityId) return;
     let alive = true;
+    setLoaded(false);
+    setMessages({});
     Promise.all(channels.map(async ({ id }) => {
       try {
         const result = await apiRequest<{ data: ChannelState }>(`/api/v1/integraciones/canales/${id}`, { token, query: { comunidad_id: communityId } });
@@ -49,9 +64,11 @@ export default function ChannelSettingsPage() {
       } catch { return [id, { configurado: false, conectado: false } satisfies ChannelState] as const; }
     })).then((result) => {
       if (!alive) return;
+      const google = result.find(([id]) => id === "google-calendar")?.[1] ?? null;
       setConfigured(Object.fromEntries(result.map(([id, data]) => [id, data.configurado])));
       setConnected(Object.fromEntries(result.map(([id, data]) => [id, data.conectado ?? data.configurado])));
-      setGoogleRedirect(result.find(([id]) => id === "google-calendar")?.[1].redirect_uri ?? "");
+      setGoogleState(google);
+      setValues(google?.calendar_id ? { "google-calendar": { calendar_id: google.calendar_id } } : {});
       setLoaded(true);
     });
     return () => { alive = false; };
@@ -60,7 +77,7 @@ export default function ChannelSettingsPage() {
   useEffect(() => {
     const google = searchParams.get("google");
     if (!google) return;
-    setMessages((state) => ({ ...state, "google-calendar": { ok: google === "connected", text: google === "connected" ? "Google Calendar quedó conectado." : "No se pudo completar la autorización de Google." } }));
+    setMessages((state) => ({ ...state, "google-calendar": { ok: google === "connected", text: google === "connected" ? "Google Calendar quedó conectado para la empresa." : "No se pudo completar la autorización de Google." } }));
     const next = new URLSearchParams(searchParams);
     next.delete("google");
     setSearchParams(next, { replace: true });
@@ -71,10 +88,16 @@ export default function ChannelSettingsPage() {
     setBusy((state) => ({ ...state, [id]: "save" }));
     try {
       const result = await apiRequest<{ data: ChannelState }>(`/api/v1/integraciones/canales/${id}`, { method: "PUT", token, query: { comunidad_id: communityId }, body: { comunidad_id: communityId, credenciales: values[id] ?? {} } });
-      setConfigured((state) => ({ ...state, [id]: true }));
-      setConnected((state) => ({ ...state, [id]: result.data.conectado ?? true }));
-      setValues((state) => ({ ...state, [id]: {} }));
-      setMessages((state) => ({ ...state, [id]: { ok: true, text: "Credenciales guardadas cifradas en el servidor." } }));
+      setConfigured((state) => ({ ...state, [id]: result.data.configurado }));
+      setConnected((state) => ({ ...state, [id]: result.data.conectado ?? result.data.configurado }));
+      if (id === "google-calendar") {
+        setGoogleState(result.data);
+        setValues((state) => ({ ...state, [id]: { calendar_id: result.data.calendar_id ?? "" } }));
+        setMessages((state) => ({ ...state, [id]: { ok: true, text: "Calendario de la empresa guardado." } }));
+      } else {
+        setValues((state) => ({ ...state, [id]: {} }));
+        setMessages((state) => ({ ...state, [id]: { ok: true, text: "Credenciales guardadas cifradas en el servidor." } }));
+      }
     } catch (error) {
       setMessages((state) => ({ ...state, [id]: { ok: false, text: error instanceof Error ? error.message : "No se pudo guardar." } }));
     } finally { setBusy((state) => ({ ...state, [id]: "" })); }
@@ -103,42 +126,59 @@ export default function ChannelSettingsPage() {
     }
   }
 
+  const googleMode: GoogleMode = googleState?.modo ?? "none";
+  const googleServiceReady = Boolean(googleState?.servicio_configurado);
+  const googleBadge = (id: string) => {
+    if (!loaded) return "Consultando…";
+    if (id === "google-calendar" && !googleServiceReady) return "Servicio pendiente";
+    if (connected[id]) return "Conectado";
+    if (configured[id]) return id === "google-calendar" && googleMode === "oauth" ? "Falta autorizar" : "Calendario guardado";
+    return "Pendiente";
+  };
+
   return <EntityGuard slug="configuracion-canales">
     <div className="flex flex-col gap-6">
       <header>
         <p className="text-caption font-semibold uppercase tracking-wider text-brand-700">Comunicaciones</p>
         <h1 className="mt-1 text-display font-bold text-brand-900">Configuración de canales</h1>
-        <p className="mt-2 max-w-3xl text-body text-slate-brand">Configura y prueba proveedores para la comunidad {activeCommunity?.nombre ?? "activa"}.</p>
+        <p className="mt-2 max-w-3xl text-body text-slate-brand">Configura y prueba proveedores para la comunidad {activeCommunity?.nombre ?? "activa"}. Google Calendar se comparte a nivel de empresa.</p>
       </header>
-      <Alert tone="info" title="Credenciales protegidas">Las claves se cifran en el servidor y nunca se vuelven a mostrar. Escribe una clave solo cuando quieras reemplazarla.</Alert>
-      {googleRedirect && <p className="text-caption text-slate-brand">URI de retorno de Google: <code className="break-all rounded bg-surface px-1.5 py-1">{googleRedirect}</code></p>}
+      <Alert tone="info" title="Credenciales protegidas">El servicio de Google Calendar se configura en el <code>.env</code> del API y se comparte entre todas las comunidades de la empresa. Las claves de correo, WhatsApp y SMS se cifran en el servidor y nunca se vuelven a mostrar.</Alert>
       <section className="grid gap-4 lg:grid-cols-2" aria-label="Canales disponibles">
-        {channels.map(({ id, name, description, icon: Icon, fields, help }) => <article key={id} className="rounded-card border border-brand-200 bg-white p-5 shadow-sm">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3"><span className="rounded-button bg-brand-100 p-2.5 text-brand-800"><Icon size={21} aria-hidden="true" /></span><div><h2 className="text-heading font-bold text-brand-900">{name}</h2><p className="mt-1 text-label text-slate-brand">{description}</p></div></div>
-            <span className={`shrink-0 rounded-full px-2.5 py-1 text-caption font-semibold ${connected[id] ? "bg-brand-100 text-brand-900" : "bg-amber-50 text-amber-800"}`}>{!loaded ? "Consultando…" : connected[id] ? "Conectado" : configured[id] ? "Credenciales guardadas" : "Pendiente"}</span>
-          </div>
-          <div className="mt-5 border-t border-brand-100 pt-4">
-            <h3 className="flex items-center gap-2 text-label font-semibold text-brand-900"><KeyRound size={15} aria-hidden="true" />Credenciales</h3>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              {fields.map((field) => <label key={field.id} className="text-caption font-semibold text-brand-900">{field.label}<Input type={field.secret ? "password" : "text"} autoComplete="new-password" placeholder={field.placeholder ?? (configured[id] ? "Guardado · escribe para reemplazar" : "Obligatorio")} value={values[id]?.[field.id] ?? ""} onChange={(event) => setValues((state) => ({ ...state, [id]: { ...state[id], [field.id]: event.target.value } }))} /></label>)}
+        {channels.map(({ id, name, description, icon: Icon, fields, help }) => {
+          const isGoogle = id === "google-calendar";
+          return <article key={id} className="rounded-card border border-brand-200 bg-white p-5 shadow-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3"><span className="rounded-button bg-brand-100 p-2.5 text-brand-800"><Icon size={21} aria-hidden="true" /></span><div><h2 className="text-heading font-bold text-brand-900">{name}</h2><p className="mt-1 text-label text-slate-brand">{description}</p></div></div>
+              <span className={`shrink-0 rounded-full px-2.5 py-1 text-caption font-semibold ${connected[id] && (!isGoogle || googleServiceReady) ? "bg-brand-100 text-brand-900" : "bg-amber-50 text-amber-800"}`}>{googleBadge(id)}</span>
             </div>
-            <p className="mt-4 text-caption leading-relaxed text-slate-brand"><strong className="text-brand-900">Configuración del proveedor:</strong> {help}</p>
-            {messages[id] && <p role="status" className={`mt-3 text-caption ${messages[id].ok ? "text-brand-800" : "text-red-700"}`}>{messages[id].text}</p>}
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <Button size="sm" loading={busy[id] === "save"} onClick={() => void save(id)}><Save size={15} aria-hidden="true" />Guardar credenciales</Button>
-              {id === "google-calendar" ? <>
-                <Button size="sm" variant="secondary" disabled={!configured[id]} loading={busy[id] === "connect"} onClick={() => void connectGoogle()}><ExternalLink size={15} aria-hidden="true" />Autorizar Google</Button>
-                <Button size="sm" variant="secondary" disabled={!connected[id]} loading={busy[id] === "test"} onClick={() => void test(id)}><Send size={15} aria-hidden="true" />Crear evento prueba</Button>
-              </> : <>
-                <Input aria-label={`Destinatario de prueba para ${name}`} placeholder={id === "correo" ? "correo@ejemplo.com" : "+593..."} value={recipients[id] ?? ""} onChange={(event) => setRecipients((state) => ({ ...state, [id]: event.target.value }))} className="max-w-56" />
-                <Button size="sm" variant="secondary" disabled={!connected[id] || !recipients[id]} loading={busy[id] === "test"} onClick={() => void test(id)}><Send size={15} aria-hidden="true" />Enviar prueba</Button>
-              </>}
+            <div className="mt-5 border-t border-brand-100 pt-4">
+              <h3 className="flex items-center gap-2 text-label font-semibold text-brand-900"><KeyRound size={15} aria-hidden="true" />{isGoogle ? "Calendario de la empresa" : "Credenciales"}</h3>
+              {isGoogle && loaded && <div className="mt-3 rounded-button border border-brand-100 bg-surface p-3 text-caption text-slate-brand">
+                {googleMode === "service_account" && <p><strong className="text-brand-900">Modo activo:</strong> Cuenta de servicio (<code>.env</code>){googleState?.empresa_id ? ` · Empresa #${googleState.empresa_id}` : ""}. Comparte el calendario con <code className="break-all rounded bg-white px-1.5 py-0.5">{googleState?.service_account_email}</code> con permiso para editar eventos.</p>}
+                {googleMode === "oauth" && <p><strong className="text-brand-900">Modo activo:</strong> OAuth 2.0 (<code>.env</code>){googleState?.empresa_id ? ` · Empresa #${googleState.empresa_id}` : ""}. Autoriza la cuenta de Google de la empresa.{googleState?.redirect_uri && <> URI de retorno: <code className="break-all rounded bg-white px-1.5 py-0.5">{googleState.redirect_uri}</code></>}</p>}
+                {googleMode === "none" && <p className="text-amber-900"><strong>Servicio no configurado en el servidor:</strong> define <code>GOOGLE_SERVICE_ACCOUNT_JSON</code> o <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code> y <code>GOOGLE_OAUTH_REDIRECT_URL</code> en el <code>.env</code> del API.{googleState?.servicio_error ? ` Detalle: ${googleState.servicio_error}` : ""}</p>}
+              </div>}
+              <div className={`mt-3 grid gap-3 ${isGoogle ? "grid-cols-1" : "sm:grid-cols-2"}`}>
+                {fields.map((field) => <label key={field.id} className="text-caption font-semibold text-brand-900">{field.label}<Input type={field.secret ? "password" : "text"} autoComplete="new-password" placeholder={isGoogle && googleMode === "service_account" ? "id-del-calendario@group.calendar.google.com" : field.placeholder ?? (configured[id] ? "Guardado · escribe para reemplazar" : "Obligatorio")} value={values[id]?.[field.id] ?? ""} onChange={(event) => setValues((state) => ({ ...state, [id]: { ...state[id], [field.id]: event.target.value } }))} /></label>)}
+              </div>
+              <p className="mt-4 text-caption leading-relaxed text-slate-brand"><strong className="text-brand-900">{isGoogle ? "Nota:" : "Configuración del proveedor:"}</strong> {help}</p>
+              {messages[id] && <p role="status" className={`mt-3 text-caption ${messages[id].ok ? "text-brand-800" : "text-red-700"}`}>{messages[id].text}</p>}
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                <Button size="sm" loading={busy[id] === "save"} onClick={() => void save(id)}><Save size={15} aria-hidden="true" />{isGoogle ? "Guardar calendario" : "Guardar credenciales"}</Button>
+                {isGoogle ? <>
+                  {googleMode === "oauth" && <Button size="sm" variant="secondary" disabled={!googleServiceReady} loading={busy[id] === "connect"} onClick={() => void connectGoogle()}><ExternalLink size={15} aria-hidden="true" />Autorizar Google</Button>}
+                  <Button size="sm" variant="secondary" disabled={!googleServiceReady || !connected[id]} loading={busy[id] === "test"} onClick={() => void test(id)}><Send size={15} aria-hidden="true" />Crear evento prueba</Button>
+                </> : <>
+                  <Input aria-label={`Destinatario de prueba para ${name}`} placeholder={id === "correo" ? "correo@ejemplo.com" : "+593..."} value={recipients[id] ?? ""} onChange={(event) => setRecipients((state) => ({ ...state, [id]: event.target.value }))} className="max-w-56" />
+                  <Button size="sm" variant="secondary" disabled={!connected[id] || !recipients[id]} loading={busy[id] === "test"} onClick={() => void test(id)}><Send size={15} aria-hidden="true" />Enviar prueba</Button>
+                </>}
+              </div>
             </div>
-          </div>
-        </article>)}
+          </article>;
+        })}
       </section>
-      <div className="rounded-card border border-brand-200 bg-surface p-4 text-label text-slate-brand"><div className="flex gap-3"><BellRing className="mt-0.5 shrink-0 text-brand-700" size={19} aria-hidden="true" /><p>Los botones de prueba envían mensajes reales o crean un evento en el calendario seleccionado. Para Google agrega a tus credenciales OAuth la URI de retorno configurada en <code>GOOGLE_OAUTH_REDIRECT_URL</code> del servidor de API.</p></div></div>
+      <div className="rounded-card border border-brand-200 bg-surface p-4 text-label text-slate-brand"><div className="flex gap-3"><BellRing className="mt-0.5 shrink-0 text-brand-700" size={19} aria-hidden="true" /><p>Los botones de prueba envían mensajes reales o crean un evento en el calendario de la empresa. Para Google Calendar, el administrador del sistema configura <code>GOOGLE_SERVICE_ACCOUNT_JSON</code> o <code>GOOGLE_CLIENT_ID</code> / <code>GOOGLE_CLIENT_SECRET</code> / <code>GOOGLE_OAUTH_REDIRECT_URL</code> en el <code>.env</code> del API.</p></div></div>
     </div>
   </EntityGuard>;
 }
