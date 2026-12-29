@@ -757,6 +757,7 @@ export const ENTITIES: Record<string, EntityCfg> = {
   importaciones: {
     slug: "importaciones",
     idKey: "importacion_id",
+    readOnly: true,
     detailTabs: [{ slug: "errores-importacion", foreignKey: "importacion_id" }],
     columns: [
       { key: "importacion_id", kind: "number" },

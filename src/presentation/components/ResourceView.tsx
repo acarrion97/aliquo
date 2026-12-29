@@ -42,6 +42,7 @@ import {
 import { formatDate, formatMoney } from "@/shared/utils/format";
 import { AdjuntoField, extractFileMetadata, type ExtractedFileMeta } from "@/components/AdjuntoField";
 import { RolePermissionsMatrix } from "@/presentation/components/RolePermissionsMatrix";
+import { CsvImportDialog } from "@/presentation/components/CsvImportDialog";
 import {
   isViewableFile,
   objectUrl,
@@ -125,6 +126,14 @@ function countCsvDataRows(content: string): number {
   if (hasContent) rows += 1;
   return Math.max(0, rows - 1);
 }
+const CURRENT_USER_FIELDS: FieldKey[] = [
+  "creado_por",
+  "reportado_por",
+  "revisado_por",
+  "confirmado_por",
+  "ejecutada_por",
+  "actor_id",
+];
 
 /**
  * Campos de Cobranzas (Documento Maestro v2.3, 10.3) cuya lista de opciones
@@ -259,13 +268,14 @@ export function ResourceView({
   parentFilter?: ParentFilter;
 }) {
   const cfg = ENTITIES[slug];
-  const { session, can, usuario, activeCommunity } = useAuth();
+  const { session, can, usuario, role, activeCommunity } = useAuth();
   const { t, lang } = useLocale();
   const { push } = useToast();
   const token = session?.access_token ?? null;
   const queryClient = useQueryClient();
 
   const [queryText, setQueryText] = useState("");
+  const [importDataOpen, setImportDataOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [formOpen, setFormOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -405,8 +415,11 @@ export function ResourceView({
     ? (cfg.updateFields ?? cfg.createFields)
     : cfg.createFields;
   const visibleFormFields = formFields.filter((field) => {
-    if (AUDIT_USER_FIELDS.has(field.key)) return false;
-    if (!editingRow && activeCommunity && field.key === "comunidad_id") {
+    if (
+      role !== "superadmin" &&
+      (AUDIT_USER_FIELDS.has(field.key) || CURRENT_USER_FIELDS.includes(field.key))
+    ) return false;
+    if (!editingRow && role !== "superadmin" && field.key === "comunidad_id") {
       return false;
     }
     if (
@@ -973,20 +986,17 @@ export function ResourceView({
     for (const field of cfg.createFields) {
       initial[field.key] = field.type === "boolean" ? false : "";
     }
-    if (activeCommunity && cfg.createFields.some((field) => field.key === "comunidad_id")) {
+    if (role !== "superadmin" && activeCommunity && cfg.createFields.some((field) => field.key === "comunidad_id")) {
       initial.comunidad_id = String(activeCommunity.comunidad_id);
     }
     if (usuario?.usuario_id != null) {
       for (const field of cfg.createFields) {
-        if (AUDIT_USER_FIELDS.has(field.key)) {
+        if (AUDIT_USER_FIELDS.has(field.key) || CURRENT_USER_FIELDS.includes(field.key)) {
           initial[field.key] = String(usuario.usuario_id);
         }
       }
     }
     if (slug === "invitaciones") {
-      if (activeCommunity?.comunidad_id != null) {
-        initial.comunidad_id = String(activeCommunity.comunidad_id);
-      }
       if (usuario?.usuario_id != null) {
         initial.usuario_id = String(usuario.usuario_id);
       }
@@ -1002,9 +1012,6 @@ export function ResourceView({
           field.type === "boolean" ? false : "";
       }
     }
-    if (slug === "pagos" && usuario?.usuario_id != null) {
-      initial.reportado_por = String(usuario.usuario_id);
-    }
     if (parentFilter) {
       initial[parentFilter.key] = String(parentFilter.value ?? "");
       if (
@@ -1013,6 +1020,9 @@ export function ResourceView({
       ) {
         initial.comunidad_id = String(parentFilter.comunidadId);
       }
+    }
+    if (role !== "superadmin" && activeCommunity?.comunidad_id != null) {
+      initial.comunidad_id = String(activeCommunity.comunidad_id);
     }
     form.reset(initial);
     setFormError(null);
@@ -1095,12 +1105,12 @@ export function ResourceView({
         body[field.key] = value;
       }
     }
-    if (!editingRow && activeCommunity && cfg.createFields.some((field) => field.key === "comunidad_id")) {
+    if (!editingRow && role !== "superadmin" && activeCommunity && cfg.createFields.some((field) => field.key === "comunidad_id")) {
       body.comunidad_id = activeCommunity.comunidad_id;
     }
-    if (!editingRow && usuario?.usuario_id != null) {
+    if (!editingRow && role !== "superadmin" && usuario?.usuario_id != null) {
       for (const field of cfg.createFields) {
-        if (AUDIT_USER_FIELDS.has(field.key)) {
+        if (AUDIT_USER_FIELDS.has(field.key) || CURRENT_USER_FIELDS.includes(field.key)) {
           body[field.key] = usuario.usuario_id;
         }
       }
@@ -1109,6 +1119,8 @@ export function ResourceView({
       if (activeCommunity?.comunidad_id != null) {
         body.comunidad_id = activeCommunity.comunidad_id;
       }
+    }
+    if (!editingRow && slug === "invitaciones") {
       if (usuario?.usuario_id != null) {
         body.usuario_id = usuario.usuario_id;
       }
@@ -1260,6 +1272,9 @@ export function ResourceView({
   const offline = queryError instanceof ApiError && queryError.isNetwork;
 
   const canCreate = !cfg.readOnly && can(slug, "create");
+  const canImportData =
+    slug === "importaciones" &&
+    (can("unidades", "create") || can("personas", "create"));
   const canDelete = !cfg.immutable && !cfg.readOnly && can(slug, "delete");
   const canEdit =
     !cfg.readOnly &&
@@ -1582,6 +1597,9 @@ export function ResourceView({
             <Button onClick={() => { setImportFile(null); setImportOpen(true); }}>+ Importar archivo</Button>
           ) : canCreate && (
             <Button onClick={openCreate}>+ {t.resource.newRecord}</Button>
+          )}
+          {canImportData && (
+            <Button onClick={() => setImportDataOpen(true)}>+ Importar unidades/personas</Button>
           )}
         </div>
       </header>
@@ -2333,6 +2351,7 @@ export function ResourceView({
           </div>
         )}
       </Dialog>
+      <CsvImportDialog open={importDataOpen} onClose={() => setImportDataOpen(false)} />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { BrandLogo } from "@/shared/ui/BrandLogo";
 import { useAuth } from "@/modules/core/application/auth-context";
+import type { RoleCode } from "@/modules/core/domain/roles";
 import { getSupabase } from "@/infrastructure/auth/supabase";
 import { useLocale } from "@/lib/i18n";
 import { Button } from "@/shared/ui/Button";
@@ -31,10 +32,41 @@ function buildSchemas(t: ReturnType<typeof useLocale>["t"]) {
   };
 }
 
+function loginDestination(
+  rawNext: string | null,
+  role: RoleCode,
+  can: (slug: string) => boolean
+): string {
+  const home = role === "guardia" ? "/dashboard/garita" : "/dashboard";
+  if (!rawNext || !rawNext.startsWith("/") || rawNext.startsWith("//")) {
+    return home;
+  }
+
+  const path = rawNext.split(/[?#]/, 1)[0];
+  if (path === "/dashboard") return path;
+  if (path === "/dashboard/garita") {
+    return role === "guardia" ? path : home;
+  }
+
+  const entity = path.match(/^\/dashboard\/([^/]+)\/?$/)?.[1];
+  return entity && can(entity) ? rawNext : home;
+}
+
 function LoginInner() {
   const { t, lang, setLang } = useLocale();
-  const { session, loading, configError, signIn, signUp, resetPassword, updatePassword } =
-    useAuth();
+  const {
+    session,
+    loading,
+    configError,
+    usuario,
+    missingProfile,
+    role,
+    can,
+    signIn,
+    signUp,
+    resetPassword,
+    updatePassword,
+  } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -61,10 +93,7 @@ function LoginInner() {
 
   /* Ruta de regreso tras iniciar sesion. */
   const rawNext = searchParams.get("next");
-  const next =
-    rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//")
-      ? rawNext
-      : "/dashboard";
+  const next = loginDestination(rawNext, role, can);
 
   /* Sesion de recuperacion de contraseña (evento de Supabase). */
   useEffect(() => {
@@ -90,9 +119,28 @@ function LoginInner() {
 
   /* Si ya hay sesion valida, entrar directo al dashboard. */
   useEffect(() => {
-    if (loading || !session || recovery || busy) return;
+    if (
+      loading ||
+      !session ||
+      recovery ||
+      busy ||
+      (!usuario && !missingProfile)
+    ) {
+      return;
+    }
     if (mode === "signin" && !notice) navigate(next, { replace: true });
-  }, [loading, session, recovery, busy, mode, notice, next, navigate]);
+  }, [
+    loading,
+    session,
+    recovery,
+    busy,
+    usuario,
+    missingProfile,
+    mode,
+    notice,
+    next,
+    navigate,
+  ]);
 
   async function onCredentialsSubmit(
     values: z.infer<typeof schemas.credentials>
@@ -103,7 +151,6 @@ function LoginInner() {
     try {
       if (mode === "signin") {
         await signIn(values.email, values.password);
-        navigate(next, { replace: true });
       } else {
         await signUp(values.email, values.password);
         setNotice(t.auth.signedUp);
