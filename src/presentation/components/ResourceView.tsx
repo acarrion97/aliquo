@@ -63,6 +63,12 @@ type PersonDraft = {
   body: Row;
   id?: number | string;
 };
+type PersonLookupState = {
+  identifier: string;
+  communityId: string;
+  status: "loading" | "found" | "not-found" | "error";
+  person?: Row;
+};
 type VisitorDraft = {
   body: Row;
 };
@@ -285,6 +291,7 @@ export function ResourceView({
   const [retryingImportId, setRetryingImportId] = useState<number | null>(null);
   const [createFormKey, setCreateFormKey] = useState(0);
   const [editingRow, setEditingRow] = useState<Row | null>(null);
+  const [personLookups, setPersonLookups] = useState<Record<string, PersonLookupState>>({});
   const [selectedDocumentFile, setSelectedDocumentFile] = useState<File | null>(
     null
   );
@@ -330,6 +337,10 @@ export function ResourceView({
         if (rel) slugs.add(rel.entity);
       }
     }
+    if (slug === "cargos") {
+      slugs.add("relaciones-unidad");
+      slugs.add("personas");
+    }
     if (
       cfg.createFields.some(
         (field) =>
@@ -340,7 +351,7 @@ export function ResourceView({
       slugs.add("empresas");
     }
     return Array.from(slugs);
-  }, [cfg]);
+  }, [cfg, slug]);
 
   const dataQuery = useQuery({
     queryKey: ["entity", slug],
@@ -385,6 +396,28 @@ export function ResourceView({
     return maps;
   }, [dataQuery.data]);
 
+  const cargoOwnerLabels = useMemo(() => {
+    const result = new Map<string, string>();
+    if (slug !== "cargos") return result;
+    const people = new Map(
+      (dataQuery.data?.relations.personas ?? []).map((person) => [
+        String(person.persona_id),
+        [str(person.nombres), str(person.apellidos)].filter(Boolean).join(" "),
+      ])
+    );
+    for (const relation of dataQuery.data?.relations["relaciones-unidad"] ?? []) {
+      const tipo = str(relation.tipo).toLowerCase();
+      const isOwner = tipo.includes("propietario") || tipo.includes("dueno") || tipo.includes("dueño");
+      if (!isOwner && !relation.es_responsable_pago) continue;
+      const unitId = String(relation.unidad_id ?? "");
+      const personName = people.get(String(relation.persona_id ?? ""));
+      if (!unitId || !personName) continue;
+      const existing = result.get(unitId);
+      result.set(unitId, existing ? `${existing}, ${personName}` : personName);
+    }
+    return result;
+  }, [dataQuery.data, slug]);
+
   /* ---------- busqueda y paginacion (cliente; el API no pagina aun) ---------- */
   const filtered = useMemo(() => {
     let rows = dataQuery.data?.rows ?? [];
@@ -398,10 +431,11 @@ export function ResourceView({
       Object.entries(row).some(([key, value]) => {
         if (str(value).toLowerCase().includes(q)) return true;
         const label = relationLabels[key as FieldKey]?.get(String(value ?? ""));
-        return label ? label.toLowerCase().includes(q) : false;
+        if (label?.toLowerCase().includes(q)) return true;
+        return key === "unidad_id" && (cargoOwnerLabels.get(String(value ?? "")) ?? "").toLowerCase().includes(q);
       })
     );
-  }, [dataQuery.data, parentFilter, queryText, relationLabels]);
+  }, [dataQuery.data, parentFilter, queryText, relationLabels, cargoOwnerLabels]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
@@ -466,6 +500,108 @@ export function ResourceView({
     name: "emision_periodo_id",
   });
   const relations = dataQuery.data?.relations;
+
+  useEffect(() => {
+    if (!formOpen || editingRow || personFields.length === 0) return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+
+    for (const relation of personFields) {
+      const identifierKey = personValueKey(relation.key, "numero_identificacion");
+      const identifier = str(watchedFormValues[identifierKey]).trim();
+      const communityId = String(
+        watchedFormValues.comunidad_id ?? activeCommunity?.comunidad_id ?? ""
+      );
+      if (identifier.length < 3 || !communityId) {
+        if (personLookups[relation.key]) {
+          setPersonLookups((current) => {
+            const next = { ...current };
+            delete next[relation.key];
+            return next;
+          });
+        }
+        continue;
+      }
+
+      const previous = personLookups[relation.key];
+      if (
+        previous?.identifier === identifier &&
+        previous.communityId === communityId
+      ) continue;
+
+      setPersonLookups((current) => ({
+        ...current,
+        [relation.key]: { identifier, communityId, status: "loading" },
+      }));
+      const timer = setTimeout(() => {
+        void apiRequest<{ data: Row | null }>(
+          "/api/v1/personas/buscar-identificacion",
+          {
+            token,
+            query: {
+              numero_identificacion: identifier,
+              comunidad_id: communityId,
+              contexto: slug,
+            },
+          }
+        ).then((result) => {
+          const currentIdentifier = str(form.getValues(identifierKey)).trim();
+          const currentCommunityId = String(
+            form.getValues("comunidad_id") ?? activeCommunity?.comunidad_id ?? ""
+          );
+          if (currentIdentifier !== identifier || currentCommunityId !== communityId) return;
+
+          if (!result.data) {
+            setPersonLookups((current) => ({
+              ...current,
+              [relation.key]: { identifier, communityId, status: "not-found" },
+            }));
+            return;
+          }
+
+          for (const personField of ENTITIES.personas.createFields) {
+            const raw = result.data[personField.key];
+            const value = personField.type === "boolean"
+              ? Boolean(raw)
+              : raw == null
+                ? ""
+                : String(raw);
+            form.setValue(personValueKey(relation.key, personField.key), value, {
+              shouldDirty: false,
+              shouldValidate: true,
+            });
+          }
+          form.setValue(relation.key, String(result.data.persona_id ?? ""), {
+            shouldDirty: false,
+            shouldValidate: true,
+          });
+          setPersonLookups((current) => ({
+            ...current,
+            [relation.key]: { identifier, communityId, status: "found", person: result.data ?? undefined },
+          }));
+        }).catch(() => {
+          const currentIdentifier = str(form.getValues(identifierKey)).trim();
+          if (currentIdentifier !== identifier) return;
+          setPersonLookups((current) => ({
+            ...current,
+            [relation.key]: { identifier, communityId, status: "error" },
+          }));
+        });
+      }, 400);
+      timers.push(timer);
+    }
+
+    return () => timers.forEach(clearTimeout);
+  }, [
+    activeCommunity?.comunidad_id,
+    editingRow,
+    form,
+    formOpen,
+    personFields,
+    personLookups,
+    slug,
+    token,
+    watchedFormValues,
+  ]);
 
   /* El perfil embebido hereda la empresa del formulario o de la comunidad. */
   useEffect(() => {
@@ -982,6 +1118,7 @@ export function ResourceView({
 
   function openCreate() {
     setEditingRow(null);
+    setPersonLookups({});
     const initial: FormValues = {};
     for (const field of cfg.createFields) {
       initial[field.key] = field.type === "boolean" ? false : "";
@@ -1032,6 +1169,7 @@ export function ResourceView({
   }
 
   function openEdit(row: Row) {
+    setPersonLookups({});
     const fields = cfg.updateFields ?? cfg.createFields;
     const initial: FormValues = {};
     for (const field of fields) {
@@ -1128,6 +1266,11 @@ export function ResourceView({
 
     const personDrafts: PersonDraft[] = [];
     for (const relation of personFields) {
+      const lookup = personLookups[relation.key];
+      if (lookup?.status === "found" && lookup.person?.persona_id != null) {
+        body[relation.key] = Number(lookup.person.persona_id);
+        continue;
+      }
       const personBody: Row = {};
       let hasPersonValue = false;
       for (const field of ENTITIES.personas.createFields) {
@@ -1254,6 +1397,11 @@ export function ResourceView({
       case "money":
         return formatMoney(Number(value), lang);
       case "relation":
+        if (slug === "cargos" && col.key === "unidad_id") {
+          const unitLabel = relationLabels.unidad_id?.get(String(value)) ?? String(value);
+          const owner = cargoOwnerLabels.get(String(value));
+          return owner ? `${unitLabel} · Propietario: ${owner}` : unitLabel;
+        }
         return relationLabels[col.key]?.get(String(value)) ?? String(value);
       case "json":
         return typeof value === "string" ? value : JSON.stringify(value);
@@ -1267,6 +1415,13 @@ export function ResourceView({
     header: t.fields[col.key],
     render: (row) => formatCell(row, col),
   }));
+  if (slug === "cargos") {
+    columns.push({
+      key: "propietario",
+      header: "Propietario",
+      render: (row) => cargoOwnerLabels.get(String(row.unidad_id ?? "")) ?? "—",
+    });
+  }
 
   const queryError = dataQuery.error;
   const offline = queryError instanceof ApiError && queryError.isNetwork;
@@ -1915,6 +2070,12 @@ export function ResourceView({
                 watchedFormValues.empresa_id || selectedCommunity?.empresa_id;
               const inheritedCompanyId =
                 parentCompany == null ? "" : String(parentCompany);
+              const lookup = personLookups[field.key];
+              const lookupIdentifier = str(
+                watchedFormValues[personValueKey(field.key, "numero_identificacion")]
+              ).trim();
+              const lookupFound =
+                lookup?.status === "found" && lookup.identifier === lookupIdentifier;
 
               return (
                 <section
@@ -1927,6 +2088,24 @@ export function ResourceView({
                   {!field.required && (
                     <p className="mb-3 text-caption text-slate-brand">
                       {t.resource.optionalPerson}
+                    </p>
+                  )}
+                  {lookup?.identifier === lookupIdentifier && lookup.status === "loading" && (
+                    <p className="mb-3 text-caption text-slate-brand">Buscando persona…</p>
+                  )}
+                  {lookupFound && (
+                    <p className="mb-3 text-caption font-medium text-emerald-700">
+                      Persona encontrada. Los datos cargados están bloqueados para edición.
+                    </p>
+                  )}
+                  {lookup?.identifier === lookupIdentifier && lookup.status === "not-found" && (
+                    <p className="mb-3 text-caption text-slate-brand">
+                      No se encontró una persona con ese número. Completa sus datos para registrarla.
+                    </p>
+                  )}
+                  {lookup?.identifier === lookupIdentifier && lookup.status === "error" && (
+                    <p className="mb-3 text-caption text-red-600">
+                      No se pudo buscar la persona. Puedes completar sus datos manualmente.
                     </p>
                   )}
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1963,7 +2142,8 @@ export function ResourceView({
                             error={personError}
                             disabled={
                               createMutation.isPending ||
-                              updateMutation.isPending
+                              updateMutation.isPending ||
+                              lookupFound
                             }
                             {...form.register(key)}
                           />
@@ -1985,7 +2165,8 @@ export function ResourceView({
                             error={personError}
                             disabled={
                               createMutation.isPending ||
-                              updateMutation.isPending
+                              updateMutation.isPending ||
+                              lookupFound
                             }
                             {...form.register(key)}
                           />
@@ -2000,6 +2181,7 @@ export function ResourceView({
                             : personField.type === "date"
                               ? "date"
                               : "text";
+                      const registration = form.register(key);
                       return (
                         <Input
                           key={key}
@@ -2010,7 +2192,44 @@ export function ResourceView({
                             createMutation.isPending ||
                             updateMutation.isPending
                           }
-                          {...form.register(key)}
+                          readOnly={
+                            lookupFound && personField.key !== "numero_identificacion"
+                          }
+                          className={
+                            lookupFound && personField.key !== "numero_identificacion"
+                              ? "bg-slate-50 text-slate-600"
+                              : undefined
+                          }
+                          {...registration}
+                          onChange={(event) => {
+                            void registration.onChange(event);
+                            if (
+                              personField.key !== "numero_identificacion" ||
+                              !lookupFound ||
+                              event.currentTarget.value.trim() === lookup.identifier
+                            ) return;
+
+                            setPersonLookups((current) => {
+                              const next = { ...current };
+                              delete next[field.key];
+                              return next;
+                            });
+                            form.setValue(field.key, "", {
+                              shouldDirty: true,
+                              shouldValidate: true,
+                            });
+                            for (const relatedField of ENTITIES.personas.createFields) {
+                              if (
+                                relatedField.key === "numero_identificacion" ||
+                                relatedField.key === "empresa_id"
+                              ) continue;
+                              form.setValue(
+                                personValueKey(field.key, relatedField.key),
+                                relatedField.type === "boolean" ? false : "",
+                                { shouldDirty: true, shouldValidate: true }
+                              );
+                            }
+                          }}
                         />
                       );
                     })}
