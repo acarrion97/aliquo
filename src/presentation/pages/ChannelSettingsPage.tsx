@@ -8,7 +8,15 @@ import { Alert } from "@/shared/ui/Alert";
 import { Button } from "@/shared/ui/Button";
 import { Input } from "@/shared/ui/Input";
 
-type CredentialField = { id: string; label: string; secret?: boolean; placeholder?: string };
+type CredentialField = {
+  id: string;
+  label: string;
+  secret?: boolean;
+  placeholder?: string;
+  optional?: boolean;
+  type?: "text" | "number" | "select";
+  options?: { value: string; label: string }[];
+};
 type GoogleMode = "service_account" | "oauth" | "none";
 type ChannelState = {
   configurado: boolean;
@@ -21,15 +29,30 @@ type ChannelState = {
   calendar_id?: string;
   service_account_email?: string;
   redirect_uri?: string;
+  smtp_host?: string;
+  smtp_port?: string;
+  smtp_user?: string;
+  smtp_security?: string;
+  remitente?: string;
+  password_configurado?: boolean;
 };
 
 const channels: { id: string; name: string; description: string; icon: typeof Mail; fields: CredentialField[]; help: string }[] = [
   { id: "google-calendar", name: "Google Calendar", description: "Conecta el calendario de la empresa y crea eventos de prueba.", icon: CalendarDays, fields: [
     { id: "calendar_id", label: "ID del calendario", placeholder: "primary" },
   ], help: "Las credenciales del servicio de Google se configuran en el archivo .env del servidor de API. Aquí solo se define el calendario de esta empresa." },
-  { id: "correo", name: "Correo electrónico", description: "Envía una prueba con Resend.", icon: Mail, fields: [
-    { id: "api_key", label: "Clave API de Resend", secret: true }, { id: "remitente", label: "Remitente verificado", placeholder: "ALIQUO <avisos@tudominio.com>" },
-  ], help: "En Resend crea una API key y verifica el dominio que usarás como remitente." },
+  { id: "correo", name: "Correo electrónico (SMTP)", description: "Envía una prueba con cualquier servidor de correo SMTP.", icon: Mail, fields: [
+    { id: "smtp_host", label: "Servidor SMTP", placeholder: "smtp.ejemplo.com" },
+    { id: "smtp_port", label: "Puerto", type: "number", placeholder: "587" },
+    { id: "smtp_security", label: "Seguridad", type: "select", optional: true, options: [
+      { value: "starttls", label: "STARTTLS (587)" },
+      { value: "tls", label: "SSL/TLS implícito (465)" },
+      { value: "none", label: "Sin cifrado (red interna)" },
+    ] },
+    { id: "remitente", label: "Remitente", placeholder: "ALIQUO <avisos@tudominio.com>" },
+    { id: "smtp_user", label: "Usuario SMTP (opcional)", placeholder: "usuario@tudominio.com", optional: true },
+    { id: "smtp_password", label: "Contraseña SMTP (opcional)", secret: true, optional: true },
+  ], help: "Compatible con Gmail, Microsoft 365, Zoho, Amazon SES, Mailgun, SendGrid, Resend, Brevo, Postfix o cualquier servidor SMTP propio." },
   { id: "whatsapp", name: "WhatsApp", description: "Envía una prueba con WhatsApp Cloud API.", icon: MessageCircle, fields: [
     { id: "access_token", label: "Token de acceso", secret: true }, { id: "phone_number_id", label: "ID del número de teléfono" },
   ], help: "En Meta for Developers abre tu aplicación → WhatsApp → Configuración de API. Usa un emisor habilitado." },
@@ -44,6 +67,7 @@ export default function ChannelSettingsPage() {
   const [configured, setConfigured] = useState<Record<string, boolean>>({});
   const [connected, setConnected] = useState<Record<string, boolean>>({});
   const [googleState, setGoogleState] = useState<ChannelState | null>(null);
+  const [emailPasswordSet, setEmailPasswordSet] = useState(false);
   const [values, setValues] = useState<Record<string, Record<string, string>>>({});
   const [recipients, setRecipients] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<Record<string, string>>({});
@@ -65,10 +89,22 @@ export default function ChannelSettingsPage() {
     })).then((result) => {
       if (!alive) return;
       const google = result.find(([id]) => id === "google-calendar")?.[1] ?? null;
+      const correo = result.find(([id]) => id === "correo")?.[1] ?? null;
       setConfigured(Object.fromEntries(result.map(([id, data]) => [id, data.configurado])));
       setConnected(Object.fromEntries(result.map(([id, data]) => [id, data.conectado ?? data.configurado])));
       setGoogleState(google);
-      setValues(google?.calendar_id ? { "google-calendar": { calendar_id: google.calendar_id } } : {});
+      setEmailPasswordSet(Boolean(correo?.password_configurado));
+      const initialValues: Record<string, Record<string, string>> = {};
+      if (google?.calendar_id) initialValues["google-calendar"] = { calendar_id: google.calendar_id };
+      initialValues.correo = {
+        smtp_host: correo?.smtp_host ?? "",
+        smtp_port: correo?.smtp_port ?? "",
+        smtp_security: correo?.smtp_security ?? "starttls",
+        remitente: correo?.remitente ?? "",
+        smtp_user: correo?.smtp_user ?? "",
+        smtp_password: "",
+      };
+      setValues(initialValues);
       setLoaded(true);
     });
     return () => { alive = false; };
@@ -94,6 +130,17 @@ export default function ChannelSettingsPage() {
         setGoogleState(result.data);
         setValues((state) => ({ ...state, [id]: { calendar_id: result.data.calendar_id ?? "" } }));
         setMessages((state) => ({ ...state, [id]: { ok: true, text: "Calendario de la empresa guardado." } }));
+      } else if (id === "correo") {
+        setEmailPasswordSet(Boolean(result.data.password_configurado));
+        setValues((state) => ({ ...state, [id]: {
+          smtp_host: result.data.smtp_host ?? "",
+          smtp_port: result.data.smtp_port ?? "",
+          smtp_security: result.data.smtp_security ?? "starttls",
+          remitente: result.data.remitente ?? "",
+          smtp_user: result.data.smtp_user ?? "",
+          smtp_password: "",
+        } }));
+        setMessages((state) => ({ ...state, [id]: { ok: true, text: "Configuración SMTP guardada cifrada en el servidor." } }));
       } else {
         setValues((state) => ({ ...state, [id]: {} }));
         setMessages((state) => ({ ...state, [id]: { ok: true, text: "Credenciales guardadas cifradas en el servidor." } }));
@@ -128,11 +175,15 @@ export default function ChannelSettingsPage() {
 
   const googleMode: GoogleMode = googleState?.modo ?? "none";
   const googleServiceReady = Boolean(googleState?.servicio_configurado);
-  const googleBadge = (id: string) => {
+  const channelBadge = (id: string) => {
     if (!loaded) return "Consultando…";
     if (id === "google-calendar" && !googleServiceReady) return "Servicio pendiente";
     if (connected[id]) return "Conectado";
-    if (configured[id]) return id === "google-calendar" && googleMode === "oauth" ? "Falta autorizar" : "Calendario guardado";
+    if (configured[id]) {
+      if (id === "google-calendar") return googleMode === "oauth" ? "Falta autorizar" : "Calendario guardado";
+      if (id === "correo") return "Requiere SMTP";
+      return "Credenciales guardadas";
+    }
     return "Pendiente";
   };
 
@@ -150,7 +201,7 @@ export default function ChannelSettingsPage() {
           return <article key={id} className="rounded-card border border-brand-200 bg-white p-5 shadow-sm">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3"><span className="rounded-button bg-brand-100 p-2.5 text-brand-800"><Icon size={21} aria-hidden="true" /></span><div><h2 className="text-heading font-bold text-brand-900">{name}</h2><p className="mt-1 text-label text-slate-brand">{description}</p></div></div>
-              <span className={`shrink-0 rounded-full px-2.5 py-1 text-caption font-semibold ${connected[id] && (!isGoogle || googleServiceReady) ? "bg-brand-100 text-brand-900" : "bg-amber-50 text-amber-800"}`}>{googleBadge(id)}</span>
+              <span className={`shrink-0 rounded-full px-2.5 py-1 text-caption font-semibold ${connected[id] && (!isGoogle || googleServiceReady) ? "bg-brand-100 text-brand-900" : "bg-amber-50 text-amber-800"}`}>{channelBadge(id)}</span>
             </div>
             <div className="mt-5 border-t border-brand-100 pt-4">
               <h3 className="flex items-center gap-2 text-label font-semibold text-brand-900"><KeyRound size={15} aria-hidden="true" />{isGoogle ? "Calendario de la empresa" : "Credenciales"}</h3>
@@ -160,7 +211,25 @@ export default function ChannelSettingsPage() {
                 {googleMode === "none" && <p className="text-amber-900"><strong>Servicio no configurado en el servidor:</strong> define <code>GOOGLE_SERVICE_ACCOUNT_JSON</code> o <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code> y <code>GOOGLE_OAUTH_REDIRECT_URL</code> en el <code>.env</code> del API.{googleState?.servicio_error ? ` Detalle: ${googleState.servicio_error}` : ""}</p>}
               </div>}
               <div className={`mt-3 grid gap-3 ${isGoogle ? "grid-cols-1" : "sm:grid-cols-2"}`}>
-                {fields.map((field) => <label key={field.id} className="text-caption font-semibold text-brand-900">{field.label}<Input type={field.secret ? "password" : "text"} autoComplete="new-password" placeholder={isGoogle && googleMode === "service_account" ? "id-del-calendario@group.calendar.google.com" : field.placeholder ?? (configured[id] ? "Guardado · escribe para reemplazar" : "Obligatorio")} value={values[id]?.[field.id] ?? ""} onChange={(event) => setValues((state) => ({ ...state, [id]: { ...state[id], [field.id]: event.target.value } }))} /></label>)}
+                {fields.map((field) => {
+                  const placeholder = field.id === "smtp_password" && emailPasswordSet
+                    ? "Guardada · escribe para reemplazar"
+                    : isGoogle && googleMode === "service_account"
+                      ? "id-del-calendario@group.calendar.google.com"
+                      : field.placeholder ?? (configured[id] && !field.optional ? "Guardado · escribe para reemplazar" : field.optional ? "Opcional" : "Obligatorio");
+                  if (field.type === "select" && field.options) {
+                    return <label key={field.id} className="flex flex-col gap-1.5 text-caption font-semibold text-brand-900">{field.label}
+                      <select
+                        className="rounded-button border border-brand-200 bg-white px-3.5 py-2.5 text-body font-normal text-brand-900 outline-none transition focus:border-brand-500 focus:ring-2 focus:ring-brand-200"
+                        value={values[id]?.[field.id] ?? field.options[0].value}
+                        onChange={(event) => setValues((state) => ({ ...state, [id]: { ...state[id], [field.id]: event.target.value } }))}
+                      >
+                        {field.options.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                      </select>
+                    </label>;
+                  }
+                  return <label key={field.id} className="text-caption font-semibold text-brand-900">{field.label}<Input type={field.secret ? "password" : field.type ?? "text"} autoComplete="new-password" placeholder={placeholder} value={values[id]?.[field.id] ?? ""} onChange={(event) => setValues((state) => ({ ...state, [id]: { ...state[id], [field.id]: event.target.value } }))} /></label>;
+                })}
               </div>
               <p className="mt-4 text-caption leading-relaxed text-slate-brand"><strong className="text-brand-900">{isGoogle ? "Nota:" : "Configuración del proveedor:"}</strong> {help}</p>
               {messages[id] && <p role="status" className={`mt-3 text-caption ${messages[id].ok ? "text-brand-800" : "text-red-700"}`}>{messages[id].text}</p>}
