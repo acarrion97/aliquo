@@ -540,6 +540,46 @@ const ESTADO_NOTIFICACION = [
   "cancelada",
 ];
 const ESTADO_DELIVERY = ["pendiente", "enviado", "fallido", "reintentado"];
+// Zonas horarias IANA para comunidades (seccion 06: persistir en UTC y
+// mostrar America/Guayaquil). Mercado inicial Ecuador, asi que Guayaquil
+// encabeza la lista; el resto cubre Latinoamerica y las zonas mas comunes.
+const ZONAS_HORARIAS = [
+  "America/Guayaquil",
+  "UTC",
+  "America/Bogota",
+  "America/Lima",
+  "America/Caracas",
+  "America/La_Paz",
+  "America/Santiago",
+  "America/Argentina/Buenos_Aires",
+  "America/Montevideo",
+  "America/Asuncion",
+  "America/Cochabamba",
+  "America/Sao_Paulo",
+  "America/Mexico_City",
+  "America/Panama",
+  "America/Costa_Rica",
+  "America/Managua",
+  "America/El_Salvador",
+  "America/Tegucigalpa",
+  "America/Guatemala",
+  "America/Santo_Domingo",
+  "America/Port-au-Prince",
+  "America/Havana",
+  "America/Jamaica",
+  "America/Puerto_Rico",
+  "America/Nassau",
+  "America/Cayman",
+  "America/Curacao",
+  "America/Port_of_Spain",
+  "America/Barbados",
+  "Europe/Madrid",
+  "Europe/London",
+  "America/New_York",
+  "America/Chicago",
+  "America/Denver",
+  "America/Los_Angeles",
+];
 
 export const ENTITIES: Record<string, EntityCfg> = {
   empresas: {
@@ -578,7 +618,7 @@ export const ENTITIES: Record<string, EntityCfg> = {
       { key: "ruc", type: "text" },
       { key: "empresa_id", type: "relation", required: true },
       { key: "dia_vencimiento_defecto", type: "number", required: true },
-      { key: "zona_horaria", type: "text", required: true },
+      { key: "zona_horaria", type: "select", required: true, options: ZONAS_HORARIAS },
       { key: "mora_habilitada", type: "boolean", required: true },
       { key: "estado", type: "select", required: true, options: ESTADO },
     ],
