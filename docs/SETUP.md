@@ -38,15 +38,17 @@ cd ../aliquo
 cp .env.example .env.local
 ```
 
-| Variable                          | Origen                                                            |
-| --------------------------------- | ----------------------------------------------------------------- |
-| `VITE_SUPABASE_URL`        | Gateway Kong: `http://localhost:54326`                            |
-| `VITE_SUPABASE_ANON_KEY`   | Clave **anon** de GoTrue (ver abajo)                              |
-| `VITE_API_URL`             | `http://localhost:8080` (o `http://api:8080` dentro de Docker)    |
+| Variable                  | Origen                                                            |
+| ------------------------- | ----------------------------------------------------------------- |
+| `SUPABASE_URL`            | Gateway Kong: `http://localhost:54326`                            |
+| `SUPABASE_ANON_KEY`       | Clave **anon** / publishable de GoTrue (ver abajo)                |
+| `API_URL`                 | `http://localhost:8080` (o `http://api:8080` dentro de Docker)    |
 
-`VITE_SUPABASE_STORAGE_BUCKET` es opcional; por defecto usa `adjuntos`.
-Las variables antiguas `NEXT_PUBLIC_*` siguen leyéndose para facilitar la
-migración de `.env.local`; configura `VITE_*` en instalaciones nuevas.
+`SUPABASE_STORAGE_BUCKET` es opcional; por defecto usa `adjuntos`.
+Los nombres van sin prefijo `VITE_` para permitir `visibility: secret` en el panel
+de Vercel (en el navegador siguen quedando expuestos dentro del build).
+Las variables `VITE_*` y `NEXT_PUBLIC_*` siguen leyéndose como respaldo para
+facilitar la migración.
 
 ### Cómo obtener la clave `anon`
 

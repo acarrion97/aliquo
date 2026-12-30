@@ -88,10 +88,12 @@ definido (solo desarrollo). Ver `docs/BACKEND_BUGS.md` (BUG-06).
 
 Copia `.env.example` a `.env.local` y completa los valores:
 
-- `VITE_SUPABASE_URL` — gateway de Supabase Auth (Kong, p. ej. `http://localhost:54326`)
-- `VITE_SUPABASE_ANON_KEY` — clave anónima pública firmada con el `JWT_SECRET` del stack
-- `VITE_SUPABASE_STORAGE_BUCKET` — bucket privado para documentos (por defecto `adjuntos`); configurar sus políticas de Storage para usuarios autenticados
-- `VITE_API_URL` — URL base de la API ALIQUO (p. ej. `http://localhost:8080`)
+- `SUPABASE_URL` — gateway de Supabase Auth (Kong, p. ej. `http://localhost:54326`)
+- `SUPABASE_ANON_KEY` — clave anónima pública firmada con el `JWT_SECRET` del stack (nunca `service_role` ni `sb_secret_`)
+- `SUPABASE_STORAGE_BUCKET` — bucket privado para documentos (por defecto `adjuntos`); configurar sus políticas de Storage para usuarios autenticados
+- `API_URL` — URL base de la API ALIQUO (p. ej. `http://localhost:8080`)
+
+Los nombres van sin prefijo `VITE_` para permitir `visibility: secret` en el panel de Vercel; ten en cuenta que `vite.config.ts` igual los inyecta en el bundle del navegador durante el build. Se mantiene compatibilidad con `VITE_*` y `NEXT_PUBLIC_*`.
 
 En producción solo se sustituyen credenciales: el código no cambia.
 Si faltan, `/login` muestra un estado de error de configuración.

@@ -14,9 +14,18 @@ function env(name, fallback = "") {
   return process.env[name] ?? fallback;
 }
 
-const url = env("VITE_SUPABASE_URL", env("NEXT_PUBLIC_SUPABASE_URL", "http://localhost:54326"));
-const key = env("VITE_SUPABASE_ANON_KEY", env("NEXT_PUBLIC_SUPABASE_ANON_KEY"));
-const api = env("VITE_API_URL", env("NEXT_PUBLIC_API_URL", "http://localhost:8080"));
+const url = env(
+  "SUPABASE_URL",
+  env("VITE_SUPABASE_URL", env("NEXT_PUBLIC_SUPABASE_URL", "http://localhost:54326"))
+);
+const key = env(
+  "SUPABASE_ANON_KEY",
+  env("VITE_SUPABASE_ANON_KEY", env("NEXT_PUBLIC_SUPABASE_ANON_KEY"))
+);
+const api = env(
+  "API_URL",
+  env("VITE_API_URL", env("NEXT_PUBLIC_API_URL", "http://localhost:8080"))
+);
 const email = process.env.SMOKE_EMAIL ?? "admin@aliquo.test";
 const password = process.env.SMOKE_PASSWORD ?? "Demo1234!";
 
